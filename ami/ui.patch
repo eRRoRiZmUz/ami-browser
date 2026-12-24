@@ -1,0 +1,2263 @@
+diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
+index 34607f2..ee27b03 100644
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -1363,7 +1363,6 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
+   if (first_run::IsChromeFirstRun()) {
+     if (!base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kApp) &&
+         !base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {
+-      browser_creator_->AddFirstRunTabs({GURL("chrome://ungoogled-first-run")});
+       browser_creator_->AddFirstRunTabs(master_prefs_->new_tabs);
+     }
+   }
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index f0251bf..3f31dd6 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4136,8 +4136,8 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
+       !security_principal.IsWebUI()) {
+     preferred_color_scheme = blink::mojom::PreferredColorScheme::kLight;
+   } else {
+-    if (profile.IsIncognitoProfile() && !security_principal.IsWebUI()) {
+-      // Incognito contents follow the device color mode by default.
++    if (!security_principal.IsWebUI()) {
++      // The frame follows the page, so the page must not follow the frame.
+       preferred_color_scheme = ToBlinkPreferredColorScheme(
+           ui::NativeTheme::GetInstanceForWeb()->preferred_color_scheme());
+     } else {
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 610d8f8..823c10f 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1830,6 +1830,8 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+   PrefProxyConfigTrackerImpl::RegisterPrefs(registry);
+   ProfileAttributesEntry::RegisterLocalStatePrefs(registry);
+   ProfileAttributesStorage::RegisterPrefs(registry);
++  // Ami: what each space looks like, by profile folder.
++  registry->RegisterDictionaryPref("ami.spaces");
+   ProfileNetworkContextService::RegisterLocalStatePrefs(registry);
+   profiles::RegisterPrefs(registry);
+   feature_engagement::RegisterLocalStatePrefs(registry);
+diff --git a/chrome/browser/profiles/profiles_state.cc b/chrome/browser/profiles/profiles_state.cc
+index e3b6867..a868c0f 100644
+--- a/chrome/browser/profiles/profiles_state.cc
++++ b/chrome/browser/profiles/profiles_state.cc
+@@ -116,8 +116,9 @@ void RegisterPrefs(PrefRegistrySimple* registry) {
+   registry->RegisterBooleanPref(prefs::kBrowserGuestModeEnforced, false);
+   registry->RegisterBooleanPref(prefs::kBrowserAddPersonEnabled, true);
+   registry->RegisterBooleanPref(prefs::kForceBrowserSignin, false);
++  // Ami: start in the last space, the others are one click away.
+   registry->RegisterBooleanPref(prefs::kBrowserShowProfilePickerOnStartup,
+-                                true);
++                                false);
+   registry->RegisterIntegerPref(
+       prefs::kBrowserProfilePickerAvailabilityOnStartup,
+       static_cast<int>(ProfilePicker::AvailabilityOnStartup::kEnabled));
+diff --git a/chrome/browser/resources/bookmarks/folder_node.css b/chrome/browser/resources/bookmarks/folder_node.css
+index c55c5dc..a1003be 100644
+--- a/chrome/browser/resources/bookmarks/folder_node.css
++++ b/chrome/browser/resources/bookmarks/folder_node.css
+@@ -110,7 +110,7 @@
+ @media (prefers-color-scheme: dark) {
+   .cr-nav-menu-item[selected] #arrow,
+   .cr-nav-menu-item.drag-on #arrow {
+-    --cr-icon-button-fill-color: black;
++    --cr-icon-button-fill-color: var(--ami-accent);
+   }
+ 
+   .cr-nav-menu-item.drag-on {
+diff --git a/chrome/browser/resources/extensions/toolbar.css b/chrome/browser/resources/extensions/toolbar.css
+index 881317e..78fe459 100644
+--- a/chrome/browser/resources/extensions/toolbar.css
++++ b/chrome/browser/resources/extensions/toolbar.css
+@@ -74,7 +74,7 @@ cr-tooltip-icon {
+ }
+ 
+ cr-toolbar {
+-  --cr-toolbar-center-basis: 680px;
++  --cr-toolbar-center-basis: 440px;
+   --cr-toolbar-field-max-width: var(--cr-toolbar-center-basis);
+   --cr-toolbar-field-width: 100%;
+   --cr-toolbar-header-white-space: nowrap;
+diff --git a/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.html b/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.html
+index 1044c32..4cbc77b 100644
+--- a/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.html
++++ b/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.html
+@@ -32,11 +32,44 @@
+       body {
+         align-items: center;
+         display: flex;
++        flex-direction: column;
+         height: 100vh;
+         justify-content: center;
+         margin: 0;
+       }
+ 
++      h1 {
++        color: var(--ntp-theme-text-color);
++        font: 650 40px/1.2 system-ui, sans-serif;
++        letter-spacing: -.02em;
++        margin: 0 0 22px;
++      }
++
++      #begin {
++        background: color-mix(in srgb, var(--ntp-theme-text-color) 6%,
++            transparent);
++        border: 0;
++        border-radius: 13px;
++        color: color-mix(in srgb, var(--ntp-theme-text-color) 70%,
++            transparent);
++        cursor: text;
++        font: 14px system-ui, sans-serif;
++        height: 48px;
++        margin-bottom: 34px;
++        padding: 0 18px;
++        text-align: start;
++        width: min(460px, calc(100% - 48px));
++      }
++
++      #begin:hover {
++        background: color-mix(in srgb, var(--ntp-theme-text-color) 10%,
++            transparent);
++      }
++
++      #begin:focus-visible {
++        outline: 2px solid var(--ntp-focus-shadow-color);
++      }
++
+       cr-most-visited {
+         --most-visited-focus-shadow: 0 0 0 2px var(--ntp-focus-shadow-color);
+         --most-visited-text-color: var(--ntp-theme-text-color);
+@@ -50,6 +83,8 @@
+   </head>
+   <body>
+     <script type="module" src="strings.m.js"></script>
++    <h1>Ami</h1>
++    <button id="begin" type="button">Хаяг эсвэл хайх үг</button>
+     <cr-most-visited></cr-most-visited>
+     <script type="module" src="new_tab_page_third_party.js"></script>
+     <link rel="stylesheet" href="chrome://resources/css/text_defaults_md.css">
+diff --git a/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.ts b/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.ts
+index 8cfc7a0..4d23665 100644
+--- a/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.ts
++++ b/chrome/browser/resources/new_tab_page_third_party/new_tab_page_third_party.ts
+@@ -30,3 +30,6 @@ callbackRouter.setTheme.addListener(theme => {
+   mostVisitedElement.theme = theme.mostVisited;
+ });
+ handler.updateTheme();
++
++document.querySelector('#begin')!.addEventListener(
++    'click', () => handler.focusAddressBar());
+diff --git a/chrome/browser/resources/signin/profile_picker/manage_profiles_browser_proxy.ts b/chrome/browser/resources/signin/profile_picker/manage_profiles_browser_proxy.ts
+index 660b51a..20b774b 100644
+--- a/chrome/browser/resources/signin/profile_picker/manage_profiles_browser_proxy.ts
++++ b/chrome/browser/resources/signin/profile_picker/manage_profiles_browser_proxy.ts
+@@ -16,6 +16,8 @@ export interface ProfileState {
+   gaiaName: string;
+   userName: string;
+   avatarIcon: string;
++  // The colour of the space, as in the side panel.
++  hue: string;
+   // Contains the aria label of the profile card button.
+   profileCardButtonLabel: string;
+   // Empty if no badge should be set.
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_card.css b/chrome/browser/resources/signin/profile_picker/profile_card.css
+index c8cfc59..47a542b 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_card.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_card.css
+@@ -136,3 +136,23 @@ cr-tooltip {
+     border-color: var(--google-grey-700);
+   }
+ }
++
++/* Ami: the same portrait as in the side panel. */
++#letter {
++  align-items: center;
++  background: color-mix(in srgb, var(--hue) 14%, transparent);
++  border-radius: 50%;
++  color: color-mix(in srgb, var(--hue) 45%, black);
++  display: flex;
++  font-size: 30px;
++  font-weight: 700;
++  height: var(--profile-card-avatar-icon-size);
++  justify-content: center;
++  width: var(--profile-card-avatar-icon-size);
++}
++
++@media (prefers-color-scheme: dark) {
++  #letter {
++    color: var(--hue);
++  }
++}
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_card.html.ts b/chrome/browser/resources/signin/profile_picker/profile_card.html.ts
+index 1bd8f08..6e7a6c9 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_card.html.ts
++++ b/chrome/browser/resources/signin/profile_picker/profile_card.html.ts
+@@ -14,10 +14,10 @@ export function getHtml(this: ProfileCardElement) {
+       ?disabled="${this.disabled}"
+       aria-label="${this.profileState.profileCardButtonLabel}">
+     <div id="avatarContainer">
+-      <img
+-          class="profile-avatar ${
+-              this.profileState.hasAvatarRing ? 'with-avatar-ring' : ''}"
+-          alt="" .src="${this.profileState.avatarIcon}">
++      <div id="letter" aria-hidden="true"
++          style="--hue: ${this.profileState.hue}">
++        ${this.profileState.localProfileName.trim().slice(0, 1).toUpperCase()}
++      </div>
+       <div id="iconContainer"
+           ?hidden="${!this.profileState.avatarBadge.length}">
+         <cr-icon icon="${this.profileState.avatarBadge}"></cr-icon>
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_picker.html b/chrome/browser/resources/signin/profile_picker/profile_picker.html
+index 858c2ab..c5bf038 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker.html
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker.html
+@@ -18,7 +18,7 @@
+ 
+       @media (prefers-color-scheme: dark) {
+         html {
+-          --md-background-color: rgba(41, 42, 45, 1);
++          --md-background-color: rgb(17, 18, 20);
+           background: var(--md-background-color);
+         }
+       }
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_picker_app.css b/chrome/browser/resources/signin/profile_picker/profile_picker_app.css
+index 71c1edf..f6df32a 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_app.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_app.css
+@@ -49,31 +49,9 @@
+ }
+ 
+ :host([app-mode_='regular']) {
+-
+   #banner-right,
+   #banner-left {
+-    max-width: 320px;
+-    position: absolute;
+-    top: 0;
+-    width: 17vw;
+-  }
+-
+-  #banner-right {
+-    content: url(right_banner.svg);
+-    right: 0;
+-
+-    @media (prefers-color-scheme: dark) {
+-      content: url(right_banner_dark.svg);
+-    }
+-  }
+-
+-  #banner-left {
+-    content: url(left_banner.svg);
+-    left: 0;
+-
+-    @media (prefers-color-scheme: dark) {
+-      content: url(left_banner_dark.svg);
+-    }
++    display: none;
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
+index 81effe1..d8aeb8b 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
+@@ -186,3 +186,74 @@ cr-checkbox {
+     --iron-icon-stroke-color: rgb(48, 48, 50);
+   }
+ }
++
++/* stylelint-disable no-duplicate-selectors */
++/* Ami: a row of spaces. */
++:host {
++  --profile-item-background: var(--ami-quiet);
++  --picker-logo-height: 64px;
++}
++
++.title {
++  font-size: 30px;
++  font-weight: 650;
++  letter-spacing: -.02em;
++  margin-bottom: 8px;
++}
++
++.title-container {
++  padding-inline-end: 24px;
++  padding-inline-start: 24px;
++}
++
++.profile-item,
++#addProfile.profile-item {
++  border-radius: 16px;
++  transition: background-color 120ms;
++}
++
++.profile-item {
++  border: 1px solid transparent;
++}
++
++#addProfile.profile-item {
++  border: 1px dashed var(--ami-line);
++}
++
++.profile-item:focus-within,
++.profile-item:hover,
++#addProfile.profile-item:focus-within,
++#addProfile.profile-item:hover {
++  background-color: color-mix(in srgb, var(--cr-primary-text-color) 11%, transparent);
++}
++
++cr-icon[icon='profiles:add-custom'] {
++  --iron-icon-fill-color: var(--ami-quiet);
++  --iron-icon-stroke-color: var(--cr-secondary-text-color);
++}
++
++@media (prefers-color-scheme: dark) {
++  :host {
++    --profile-item-background: var(--ami-quiet);
++  }
++
++  .profile-item {
++    border-color: transparent;
++  }
++
++  #addProfile.profile-item {
++    border-color: var(--ami-line);
++  }
++
++  cr-icon[icon='profiles:add-custom'] {
++    --iron-icon-fill-color: var(--ami-quiet);
++    --iron-icon-stroke-color: var(--cr-secondary-text-color);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .profile-item,
++  #addProfile.profile-item {
++    transition: none;
++  }
++}
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.ts b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.ts
+index 75cc89a..5c3b21e 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.ts
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.ts
+@@ -28,7 +28,7 @@ import type {DraggableTileListInterface} from './drag_drop_reorder_tile_list_del
+ import {DragDropReorderTileListDelegate} from './drag_drop_reorder_tile_list_delegate.js';
+ import type {ManageProfilesBrowserProxy, ProfileState} from './manage_profiles_browser_proxy.js';
+ import {ManageProfilesBrowserProxyImpl, ProfileOrderUpdateType} from './manage_profiles_browser_proxy.js';
+-import {navigateTo, NavigationMixin, Routes} from './navigation_mixin.js';
++import {NavigationMixin, Routes} from './navigation_mixin.js';
+ import type {ProfileCardElement} from './profile_card.js';
+ import {isAskOnStartupAllowed, isGlicVersion, isProfileCreationAllowed, isProfilesReorderingEnabled, isUseRefreshedUI} from './profile_picker_flags.js';
+ import {getCss} from './profile_picker_main_view.css.js';
+@@ -264,7 +264,8 @@ export class ProfilePickerMainViewElement extends
+ 
+     this.disableAllPickerButtons_();
+     chrome.metricsPrivate.recordUserAction('ProfilePicker_AddClicked');
+-    navigateTo(Routes.NEW_PROFILE);
++    // Ami: a new space opens at once, there is nothing to ask.
++    chrome.send('continueWithoutAccount', [null]);
+   }
+ 
+   protected onLaunchGuestProfileClick_() {
+diff --git a/chrome/browser/resources/signin/profile_picker/profile_picker_util.ts b/chrome/browser/resources/signin/profile_picker/profile_picker_util.ts
+index 326b995..64a65b3 100644
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_util.ts
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_util.ts
+@@ -14,6 +14,7 @@ export function createDummyProfileState(): ProfileState {
+     userName: '',
+     avatarBadge: '',
+     avatarIcon: '',
++    hue: '',
+     profileCardButtonLabel: '',
+     hasEnterpriseLabel: false,
+     hasAvatarRing: false,
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 66af63a..c609b0c 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -1433,7 +1433,7 @@ void BrowserActions::InitializeChromeMenuActions() {
+               },
+               bwi))
+           .SetActionId(kActionNewTab)
+-          .SetText(GetCleanTitleText(l10n_util::GetStringUTF16(IDS_NEW_TAB)))
++          .SetText(u"Шинэ таб")
+           .SetTooltipText(
+               GetCleanTooltipText(l10n_util::GetStringUTF16(IDS_NEW_TAB)))
+           .SetAccelerator(
+diff --git a/chrome/browser/ui/color/chrome_color_mixers.cc b/chrome/browser/ui/color/chrome_color_mixers.cc
+index 721cb58..4f5f2c2 100644
+--- a/chrome/browser/ui/color/chrome_color_mixers.cc
++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
+@@ -8,6 +8,12 @@
+ #include <string_view>
+ 
+ #include "base/functional/bind.h"
++#include "chrome/browser/ui/color/chrome_color_id.h"
++#include "ui/color/color_id.h"
++#include "ui/color/color_mixer.h"
++#include "ui/color/color_provider.h"
++#include "ui/color/color_recipe.h"
++#include "ui/gfx/color_utils.h"
+ #include "base/no_destructor.h"
+ #include "chrome/browser/ui/color/chrome_color_mixer.h"
+ #include "chrome/browser/ui/color/chrome_color_provider_utils.h"
+@@ -43,6 +49,104 @@ bool ChromeColorProviderUtilsCallbacks::ColorIdToCSSColorId(
+   return false;
+ }
+ 
++// The look of Ami: the panel is on the colour of the frame and everything on it
++// is the colour of the text at some strength.
++void AddAmiColorMixer(ui::ColorProvider* provider,
++                      const ui::ColorProviderKey& key) {
++  if (!key.app_background_color || key.app_controller || key.custom_theme ||
++      key.forced_colors != ui::ColorProviderKey::ForcedColors::kNone) {
++    return;
++  }
++  const bool dark = key.color_mode == ui::ColorProviderKey::ColorMode::kDark;
++  const SkColor frame = *key.app_background_color;
++  const SkColor fg =
++      dark ? SkColorSetRGB(0xF0, 0xF1, 0xF4) : SkColorSetRGB(0x1B, 0x1C, 0x20);
++  const SkColor muted =
++      dark ? SkColorSetRGB(0xA6, 0xA9, 0xB3) : SkColorSetRGB(0x50, 0x53, 0x5B);
++  const SkColor box =
++      dark ? SkColorSetRGB(0x1E, 0x1F, 0x24) : SkColorSetRGB(0xFF, 0xFF, 0xFF);
++  auto over = [&](float strength) {
++    return color_utils::AlphaBlend(fg, frame, strength);
++  };
++  const SkColor front = dark ? over(0.14f) : SK_ColorWHITE;
++
++  ui::ColorMixer& mixer = provider->AddMixer();
++  for (ui::ColorId id :
++       std::initializer_list<ui::ColorId>{
++           ui::kColorFrameActive, ui::kColorFrameInactive, kColorToolbar,
++           kColorTabBackgroundInactiveFrameActive,
++           kColorTabBackgroundInactiveFrameInactive,
++           kColorNewTabButtonBackgroundFrameActive,
++           kColorNewTabButtonBackgroundFrameInactive,
++           kColorTabDividerFrameActive, kColorTabDividerFrameInactive,
++           kColorVerticalTabStripShadow, kColorToolbarContentAreaSeparator}) {
++    mixer[id] = {frame};
++  }
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorTabBackgroundActiveFrameActive,
++           kColorTabBackgroundActiveFrameInactive}) {
++    mixer[id] = {front};
++  }
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorTabBackgroundInactiveHoverFrameActive,
++           kColorTabBackgroundInactiveHoverFrameInactive}) {
++    mixer[id] = {over(0.06f)};
++  }
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorTabForegroundActiveFrameActive,
++           kColorTabForegroundActiveFrameInactive, kColorToolbarText,
++           kColorToolbarButtonIconHovered, kColorToolbarButtonIconPressed,
++           kColorOmniboxText}) {
++    mixer[id] = {fg};
++  }
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorTabForegroundInactiveFrameActive,
++           kColorTabForegroundInactiveFrameInactive, kColorToolbarButtonIcon,
++           kColorToolbarButtonIconInactive,
++           kColorNewTabButtonForegroundFrameActive,
++           kColorNewTabButtonForegroundFrameInactive, kColorOmniboxTextDimmed,
++           kColorTabSearchButtonCRForegroundFrameActive,
++           kColorTabSearchButtonCRForegroundFrameInactive}) {
++    mixer[id] = {muted};
++  }
++  mixer[kColorToolbarButtonIconDisabled] = {
++      color_utils::AlphaBlend(muted, frame, 0.4f)};
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorToolbarInkDropHover, kColorTabStripControlButtonInkDrop,
++           kColorTabStripControlButtonInkDropFrameInactive}) {
++    mixer[id] = {SkColorSetA(fg, 0x14)};
++  }
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           kColorToolbarInkDropRipple, kColorTabStripControlButtonInkDropRipple,
++           kColorTabStripControlButtonInkDropRippleFrameInactive}) {
++    mixer[id] = {SkColorSetA(fg, 0x1E)};
++  }
++  mixer[kColorOmniboxIconBackground] = {SK_ColorTRANSPARENT};
++  mixer[kColorLocationBarBackground] = {over(0.07f)};
++  mixer[kColorLocationBarBackgroundHovered] = {over(0.10f)};
++  mixer[kColorNewTabPageBackground] = {
++      dark ? SkColorSetRGB(0x11, 0x12, 0x14) : SK_ColorWHITE};
++  mixer[kColorNewTabPageText] = {fg};
++  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
++           ui::kColorMenuBackground, ui::kColorDialogBackground,
++           ui::kColorBubbleBackground, ui::kColorBubbleFooterBackground}) {
++    mixer[id] = {box};
++  }
++  mixer[ui::kColorMenuItemBackgroundSelected] = {
++      color_utils::AlphaBlend(fg, box, 0.09f)};
++  mixer[ui::kColorMenuItemBackgroundHighlighted] = {
++      color_utils::AlphaBlend(fg, box, 0.05f)};
++  mixer[ui::kColorMenuItemForeground] = {fg};
++  mixer[ui::kColorMenuItemForegroundSelected] = {fg};
++  mixer[ui::kColorMenuIcon] = {muted};
++  mixer[ui::kColorMenuSeparator] = {color_utils::AlphaBlend(fg, box, 0.10f)};
++  mixer[kColorOmniboxResultsBackground] = {box};
++  mixer[kColorOmniboxResultsBackgroundHovered] = {
++      color_utils::AlphaBlend(fg, box, 0.06f)};
++  mixer[kColorOmniboxResultsBackgroundSelected] = {
++      color_utils::AlphaBlend(fg, box, 0.10f)};
++}
++
+ }  // namespace
+ 
+ void AddChromeColorMixers(ui::ColorProvider* provider,
+@@ -73,4 +177,6 @@ void AddChromeColorMixers(ui::ColorProvider* provider,
+   if (key.app_controller) {
+     key.app_controller->AddColorMixers(provider, key);
+   }
++
++  AddAmiColorMixer(provider, key);
+ }
+diff --git a/chrome/browser/ui/layout_constants.cc b/chrome/browser/ui/layout_constants.cc
+index 01c89d9..baff979 100644
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -161,18 +161,19 @@ int GetLayoutConstant(LayoutConstant constant) {
+       return 20;
+     case LayoutConstant::kMainBackgroundRegionCornerRadius:
+     case LayoutConstant::kToolbarCornerRadius:
+-    case LayoutConstant::kVerticalTabCornerRadius:
+       return 8;
++    case LayoutConstant::kVerticalTabCornerRadius:
++      return 9;
+     case LayoutConstant::kVerticalTabHeight:
+-      return 30;
++      return 36;
+     case LayoutConstant::kVerticalTabPinnedHeight:
+       return 32;
+     case LayoutConstant::kVerticalTabMinWidth:
+       return 32;
+     case LayoutConstant::kVerticalTabStripHorizontalPadding:
+-      return 12;
++      return 10;
+     case LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding:
+-      return 12;
++      return 10;
+     case LayoutConstant::kVerticalTabStripCollapsedVerticalPadding:
+       return 8;
+     case LayoutConstant::kVerticalTabStripComboButtonIconSize:
+diff --git a/chrome/browser/ui/omnibox/omnibox_next_features.cc b/chrome/browser/ui/omnibox/omnibox_next_features.cc
+index 615cfe3..414c389 100644
+--- a/chrome/browser/ui/omnibox/omnibox_next_features.cc
++++ b/chrome/browser/ui/omnibox/omnibox_next_features.cc
+@@ -47,11 +47,12 @@ namespace omnibox {
+ namespace internal {
+ 
+ // If enabled, shows the omnibox suggestions in the popup in WebUI.
+-BASE_FEATURE(kWebUIOmniboxPopup, ENABLED);
++// Ami: off, the answers have their own box (omnibox_popup_view_views.cc).
++BASE_FEATURE(kWebUIOmniboxPopup, DISABLED);
+ 
+ // If enabled, Omnibox popup will transition to AI-Mode with the compose-box
+ // panel taking up the whole of the popup, covering the location bar completely.
+-BASE_FEATURE(kWebUIOmniboxAimPopup, ENABLED);
++BASE_FEATURE(kWebUIOmniboxAimPopup, DISABLED);
+ 
+ // If enabled, the Omnibox Popup will enable a different UI state when on a
+ // webpage.
+diff --git a/chrome/browser/ui/tabs/vertical_tab_strip_state.h b/chrome/browser/ui/tabs/vertical_tab_strip_state.h
+index 1cc98a4..73fad02 100644
+--- a/chrome/browser/ui/tabs/vertical_tab_strip_state.h
++++ b/chrome/browser/ui/tabs/vertical_tab_strip_state.h
+@@ -7,10 +7,10 @@
+ 
+ namespace tabs {
+ 
+-inline constexpr int kVerticalTabStripDefaultUncollapsedWidth = 240;
++inline constexpr int kVerticalTabStripDefaultUncollapsedWidth = 248;
+ // TODO(crbug.com/465833741): Replace constant with derived value based on
+ // caption buttons.
+-inline constexpr int kVerticalTabStripUncollapsedMinWidth = 126;
++inline constexpr int kVerticalTabStripUncollapsedMinWidth = 248;
+ // TODO(crbug.com/465832180): Replace constant based width final max width for
+ // view.
+ inline constexpr int kVerticalTabStripUncollapsedMaxWidth = 400;
+diff --git a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
+index dd89807..321aabc 100644
+--- a/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
++++ b/chrome/browser/ui/toolbar/chrome_location_bar_model_delegate.cc
+@@ -311,5 +311,5 @@ TemplateURLService* ChromeLocationBarModelDelegate::GetTemplateURLService() {
+ // static
+ void ChromeLocationBarModelDelegate::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+-  registry->RegisterBooleanPref(omnibox::kPreventUrlElisionsInOmnibox, true);
++  registry->RegisterBooleanPref(omnibox::kPreventUrlElisionsInOmnibox, false);
+ }
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index abfefb9..03bf9a5 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2100,6 +2100,7 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+   // asynchronously in order to ensure the input events are triggered at the
+   // expected position.
+   UpdateUIForContents(new_contents, !tab_change_in_split_view);
++  UpdateAmiPageColor();
+ 
+   if (!IsFullscreen() || !tab_change_in_split_view) {
+     RevealTopContainerIfNeeded();
+@@ -3067,12 +3068,41 @@ void BrowserView::TitleWasSet(content::NavigationEntry* entry) {
+   UpdateAccessibleNameForRootView();
+ }
+ 
++void BrowserView::OnBackgroundColorChanged() {
++  UpdateAmiPageColor();
++}
++
++void BrowserView::DidChangeThemeColor() {
++  UpdateAmiPageColor();
++}
++
++void BrowserView::UpdateAmiPageColor() {
++  content::WebContents* const contents = GetActiveWebContents();
++  if (!contents || contents->IsBeingDestroyed() || !browser_widget_) {
++    return;
++  }
++  // Pages of the browser itself are on the colour of Ami.
++  if (!contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
++    browser_widget_->SetAmiPageColor(std::nullopt);
++    return;
++  }
++  // While a page has no colour yet the last one stays, so nothing flashes.
++  std::optional<SkColor> color = contents->GetBackgroundColor();
++  if (!color) {
++    color = contents->GetThemeColor();
++  }
++  if (color) {
++    browser_widget_->SetAmiPageColor(color);
++  }
++}
++
+ void BrowserView::DidFinishNavigation(
+     content::NavigationHandle* navigation_handle) {
+   if (!navigation_handle->IsInPrimaryMainFrame() ||
+       !navigation_handle->HasCommitted()) {
+     return;
+   }
++  UpdateAmiPageColor();
+ 
+   if (AppUsesUnframedMode() && !window_management_subscription_) {
+     SetWindowManagementPermissionSubscriptionForUnframedMode(
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 6a9d171..53175cf 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -719,6 +719,8 @@ class BrowserView : public BrowserWindow,
+ 
+   // content::WebContentsObserver:
+   void TitleWasSet(content::NavigationEntry* entry) override;
++  void OnBackgroundColorChanged() override;
++  void DidChangeThemeColor() override;
+   void DidFinishNavigation(
+       content::NavigationHandle* navigation_handle) override;
+ 
+@@ -1071,6 +1073,9 @@ class BrowserView : public BrowserWindow,
+   void PaintAsActiveChanged();
+   void FrameColorsChanged();
+ 
++  // The frame takes the colour of the page.
++  void UpdateAmiPageColor();
++
+   // Called by BrowserWindowThemeObserver when the theme changes.
+   void UserChangedTheme(BrowserThemeChangeType theme_change_type);
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
+index af8b336..247ce86 100644
+--- a/chrome/browser/ui/views/frame/browser_widget.cc
++++ b/chrome/browser/ui/views/frame/browser_widget.cc
+@@ -34,12 +34,14 @@
+ #include "chrome/browser/ui/views/frame/system_menu_model_builder.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
++#include "chrome/browser/ui/views/tabs/vertical/ami_sidebar.h"
+ #include "chrome/common/chrome_switches.h"
+ #include "ui/base/hit_test.h"
+ #include "ui/base/mojom/menu_source_type.mojom-shared.h"
+ #include "ui/base/mojom/window_show_state.mojom.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/color/color_provider_key.h"
++#include "ui/gfx/color_utils.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/input_protection/widget_stationarity_monitor.h"
+ #include "ui/views/widget/native_widget.h"
+@@ -504,6 +506,34 @@ void BrowserWidget::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
+   UserChangedTheme(BrowserThemeChangeType::kNativeTheme);
+ }
+ 
++namespace {
++
++// The frame is near the colour of the page but never in the way of the text on
++// it: either dark or light, with a small step away from the page.
++SkColor AmiFrameColor(SkColor page, bool* dark) {
++  page = SkColorSetA(page, SK_AlphaOPAQUE);
++  *dark = color_utils::GetRelativeLuminance(page) < 0.25f;
++  const SkColor end = *dark ? SK_ColorBLACK : SK_ColorWHITE;
++  for (int i = 0; i < 60; ++i) {
++    const float light = color_utils::GetRelativeLuminance(page);
++    if (*dark ? light <= 0.012f : light >= 0.8f) {
++      break;
++    }
++    page = color_utils::AlphaBlend(end, page, 0.1f);
++  }
++  return *dark ? color_utils::AlphaBlend(SK_ColorWHITE, page, 0.05f)
++               : color_utils::AlphaBlend(SK_ColorBLACK, page, 0.04f);
++}
++
++}  // namespace
++
++void BrowserWidget::SetAmiPageColor(std::optional<SkColor> color) {
++  if (ami_page_color_ != color) {
++    ami_page_color_ = color;
++    ThemeChanged();
++  }
++}
++
+ ui::ColorProviderKey BrowserWidget::GetColorProviderKey() const {
+   // Pass nullptr for `custom_theme` since `key.custom_theme` is populated
+   // below via `GetCustomTheme()`.
+@@ -532,6 +562,18 @@ ui::ColorProviderKey BrowserWidget::GetColorProviderKey() const {
+   if (app_controller) {
+     key.app_controller = app_controller;
+     key.app_background_color = app_controller->GetBackgroundColor();
++  } else if (!key.custom_theme &&
++             browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
++    // Without a web app this field is free: AddAmiColorMixer() reads it.
++    bool dark = true;
++    key.app_background_color = AmiFrameColor(
++        ami_page_color_.value_or(SkColorSetRGB(0x12, 0x13, 0x16)), &dark);
++    key.color_mode = dark ? ui::ColorProviderKey::ColorMode::kDark
++                          : ui::ColorProviderKey::ColorMode::kLight;
++    key.user_color = profile->IsOffTheRecord()
++                         ? SkColorSetRGB(0xB9, 0xA5, 0xFF)
++                         : AmiSpaceHue(profile->GetPath());
++    key.user_color_source = ui::ColorProviderKey::UserColorSource::kAccent;
+   }
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+diff --git a/chrome/browser/ui/views/frame/browser_widget.h b/chrome/browser/ui/views/frame/browser_widget.h
+index fb8f10e..cf0ae47 100644
+--- a/chrome/browser/ui/views/frame/browser_widget.h
++++ b/chrome/browser/ui/views/frame/browser_widget.h
+@@ -130,6 +130,9 @@ class BrowserWidget : public views::Widget,
+     return browser_native_widget_;
+   }
+ 
++  // The colour of the page in front, or nothing for the colour of Ami.
++  void SetAmiPageColor(std::optional<SkColor> color);
++
+   void SetTabDragKind(TabDragKind tab_drag_kind);
+   TabDragKind tab_drag_kind() const { return tab_drag_kind_; }
+ 
+@@ -169,6 +172,8 @@ class BrowserWidget : public views::Widget,
+   // profile.
+   bool IsEnterpriseIsolatedModeBrowser() const;
+ 
++  std::optional<SkColor> ami_page_color_;
++
+   raw_ptr<BrowserNativeWidget> browser_native_widget_;
+ 
+   // A weak reference to the root view associated with the window. We save a
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index 87b2cca..69094ef 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -26,6 +26,7 @@
+ #include "chrome/browser/ui/tabs/tab_style.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state.h"
+ #include "chrome/browser/ui/ui_features.h"
++#include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/browser/ui/views/animations/common_animation_values.h"
+ #include "chrome/browser/ui/views/animations/organizer_panel_animations.h"
+ #include "chrome/browser/ui/views/animations/side_panel_animations.h"
+@@ -70,6 +71,10 @@ namespace {
+ // Minimum area next to caption buttons to use as a grab handle.
+ constexpr int kVerticalTabsGrabHandleSize = 40;
+ 
++// The frame around the page and how round the page is.
++constexpr int kAmiCardMargin = 8;
++constexpr int kAmiCardRadius = 10;
++
+ // Maximum portion of the window a "size-restricted" contents-height side panel
+ // can take up. This is not the only limit on side panel size.
+ constexpr float kMaxContentsHeightSidePanelFraction = 2.f / 3.f;
+@@ -282,6 +287,10 @@ BrowserViewTabbedLayoutImpl::~BrowserViewTabbedLayoutImpl() = default;
+ BrowserViewTabbedLayoutImpl::SeparatorInfo
+ BrowserViewTabbedLayoutImpl::CalculateSeparatorInfo() const {
+   SeparatorInfo info;
++  if (IsAmiCard()) {
++    info.shadow_box = layout_data_->horizontal_layout.has_side_panel();
++    return info;
++  }
+ 
+   const bool has_side_panel = layout_data_->horizontal_layout.has_side_panel();
+   const bool is_force_to_top =
+@@ -458,7 +467,8 @@ BrowserViewTabbedLayoutImpl::CalculateHorizontalLayout(
+   layout.min_content_width = kContentsContainerMinimumWidth;
+ 
+   // Get information about the vertical tabstrip, if present.
+-  const int toolbar_minimum_width = views().toolbar->GetMinimumSize().width();
++  const int toolbar_minimum_width =
++      IsAmiSidebar() ? 0 : views().toolbar->GetMinimumSize().width();
+   int min_vertical_tab_strip_width = 0;
+   int preferred_vertical_tab_strip_width = 0;
+   if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+@@ -705,6 +715,10 @@ BrowserViewTabbedLayoutImpl::CalculateVerticalTabStripAnimation() {
+   }
+   animation.bottom_corner = *controller->GetCurrentValue(
+       TabStripAnimations::kVerticalTabStrip, TabStripAnimations::kBottomCorner);
++  if (IsAmiCard()) {
++    animation.top_corner = std::min(animation.top_corner, 0.0);
++    animation.bottom_corner = std::min(animation.bottom_corner, 0.0);
++  }
+ 
+   return animation;
+ }
+@@ -757,6 +771,20 @@ BrowserViewTabbedLayoutImpl::GetVerticalTabStripCollapsedState() const {
+   return VerticalTabStripCollapsedState::kExpanded;
+ }
+ 
++bool BrowserViewTabbedLayoutImpl::IsAmiCard() const {
++  return layout_data_->tab_strip_type == TabStripType::kVertical &&
++         !is_fullscreen(layout_data_->window_state);
++}
++
++bool BrowserViewTabbedLayoutImpl::IsAmiSidebar() const {
++  return IsAmiCard() &&
++         GetVerticalTabStripCollapsedState() ==
++             VerticalTabStripCollapsedState::kExpanded &&
++         IsParentedTo(views().top_container, views().browser_view) &&
++         delegate().IsToolbarVisible() &&
++         layout_data_->organizer_panel_animation.reveal_amount == 0.0;
++}
++
+ int BrowserViewTabbedLayoutImpl::GetCollapsedVerticalTabStripRelativeTop()
+     const {
+   // When the top container isn't in the browser view, the exclusion won't apply
+@@ -969,6 +997,20 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+             gfx::Outsets::TLBR(0, 0, 0, extra_amount));
+       }
+ 
++      if (IsAmiSidebar()) {
++        auto& top_container_layout =
++            layout.AddChild(views().top_container, gfx::Rect());
++        const gfx::Rect local_bounds = CalculateTopContainerLayout(
++            top_container_layout,
++            params.WithClientArea(vertical_tab_strip_bounds)
++                .InLocalCoordinates(vertical_tab_strip_bounds),
++            /*needs_exclusion=*/false);
++        top_container_layout.bounds =
++            gfx::Rect(vertical_tab_strip_bounds.origin(), local_bounds.size());
++        vertical_tab_strip_bounds.Inset(
++            gfx::Insets::TLBR(local_bounds.height(), 0, 0, 0));
++      }
++
+       const int inset_amount = horizontal_layout.vertical_tab_strip_width -
+                                GetVerticalTabStripContentOverlap();
+       params.InsetHorizontal(inset_amount, /*leading=*/true);
+@@ -1047,7 +1089,7 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+ 
+   // When the tabstrip isn't at the top or in constrained widths, the top
+   // container is laid out before all side panels.
+-  if (horizontal_layout.force_top_container_to_top &&
++  if (horizontal_layout.force_top_container_to_top && !IsAmiSidebar() &&
+       IsParentedTo(views().top_container, views().browser_view)) {
+     auto& top_container_layout =
+         layout.AddChild(views().top_container, gfx::Rect());
+@@ -1092,12 +1134,21 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     } else {
+       main_background_bounds = params.visual_client_area;
+     }
+-    const bool main_background_visibility = horizontal_layout.has_side_panel();
++    const bool main_background_visibility =
++        horizontal_layout.has_side_panel() || IsAmiCard();
+     main_background_layout =
+         &layout.AddChild(views().main_background_region, main_background_bounds,
+                          main_background_visibility);
+   }
+ 
++  if (IsAmiCard()) {
++    const gfx::Insets card_insets =
++        gfx::Insets::TLBR(IsAmiSidebar() ? kAmiCardMargin : 0, 0,
++                          kAmiCardMargin, kAmiCardMargin);
++    params.Inset(card_insets);
++    unclipped_contents_region.Inset(card_insets);
++  }
++
+   // Lay out toolbar-height side panel.
+   bool side_panel_leading = false;
+   const double side_panel_reveal_amount =
+@@ -1514,9 +1565,11 @@ void BrowserViewTabbedLayoutImpl::ConfigureTopContainerBackground(
+   // parented to the `top_container()` and the frame header is not visible.
+   // In these cases, the top container's background color should match the
+   // frame color to ensure visual consistency.
+-  if (layout_data_->tab_strip_type == TabStripType::kHorizontal &&
+-      IsParentedTo(views().horizontal_tab_strip_region_view,
+-                   views().top_container)) {
++  if (IsAmiCard()) {
++    background->SetPrimaryColor(CustomCornersBackground::FrameTheme());
++  } else if (layout_data_->tab_strip_type == TabStripType::kHorizontal &&
++             IsParentedTo(views().horizontal_tab_strip_region_view,
++                          views().top_container)) {
+     background->SetPrimaryColor(ui::kColorFrameActive);
+   } else {
+     background->SetPrimaryColor(CustomCornersBackground::ToolbarTheme());
+@@ -1528,7 +1581,10 @@ void BrowserViewTabbedLayoutImpl::ConfigureTopContainerBackground(
+   // Round top corners when `top_container` reaches the top edge of a
+   // non-maximized, non-fullscreen window.
+   if (layout_data_->window_state == WindowState::kNormal) {
+-    if (layout_data_->tab_strip_type == TabStripType::kVertical) {
++    if (IsAmiSidebar()) {
++      corners[CornerOrientation::kTopLeading] =
++          background->GetWindowCorner(/*upper=*/true);
++    } else if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+       corners[CornerOrientation::kTopTrailing] =
+           background->GetWindowCorner(/*upper=*/true);
+       const bool vertical_tab_strip_reaches_top =
+@@ -1575,6 +1631,10 @@ void BrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
+   layout_data_->window_state = delegate().GetBrowserWindowState();
+   layout_data_->tab_strip_type = delegate().GetTabStripType();
+   layout_data_->organizer_panel_animation = CalculateOrganizerPanelAnimation();
++  if (auto* const toolbar = views::AsViewClass<ToolbarView>(views().toolbar)) {
++    toolbar->SetAmiMode(layout_data_->tab_strip_type == TabStripType::kVertical,
++                        IsAmiSidebar());
++  }
+   layout_data_->horizontal_layout =
+       CalculateHorizontalLayout(layout_data_->revised_params);
+   layout_data_->vertical_tab_strip_animation =
+@@ -1605,6 +1665,11 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     views().multi_contents_view->SetBackgroundRadii(content_corners);
+   }
+ 
++  if (!in_glass_mode()) {
++    views().multi_contents_view->SetBackgroundRadii(
++        gfx::RoundedCornersF(IsAmiCard() ? kAmiCardRadius : 0));
++  }
++
+   // Want to cut the vertical tabstrip and its decorations out of the top
+   // container in transparency mode.
+   CustomCornersBackground::Cutouts top_container_cutout_views;
+@@ -1654,7 +1719,7 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     // Ensure that corners of the window remain rounded.
+     CustomCornersBackground::Corners vertical_tabs_corners;
+     if (layout_data_->window_state == WindowState::kNormal) {
+-      if (animation.top_offset == 0) {
++      if (animation.top_offset == 0 && !IsAmiSidebar()) {
+         vertical_tabs_corners[CornerOrientation::kTopLeading] =
+             vertical_tabs_background->GetWindowCorner(/*upper=*/true);
+       }
+@@ -1726,6 +1791,9 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     if (animation.expand_on_hover_width > 0.0) {
+       vertical_tabs_outline.bottom = true;
+     }
++    if (IsAmiCard() && animation.expand_on_hover_width == 0.0) {
++      vertical_tabs_outline = {};
++    }
+     vertical_tabs_background->SetOutline(vertical_tabs_outline);
+ 
+     // Cut the vertical tab strip out of the top container.
+@@ -1887,7 +1955,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+       if (layout_data_->window_state == WindowState::kNormal &&
+           IsParentedTo(views().top_container, views().browser_view) &&
+           params.trailing_exclusion.IsEmpty()) {
+-        toolbar_corners[CornerOrientation::kTopTrailing] =
++        toolbar_corners[IsAmiSidebar() ? CornerOrientation::kTopLeading
++                                       : CornerOrientation::kTopTrailing] =
+             toolbar_background->GetWindowCorner(/*upper=*/true);
+       }
+       break;
+@@ -1898,6 +1967,9 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+       break;
+   }
+   toolbar_background->SetCorners(toolbar_corners);
++  toolbar_background->SetPrimaryColor(
++      IsAmiCard() ? CustomCorners::ColorChoice(CustomCorners::FrameTheme())
++                  : CustomCorners::ColorChoice(CustomCorners::ToolbarTheme()));
+ 
+   auto* const top_container_background =
+       views().top_container->background()->AsA<CustomCornersBackground>();
+@@ -1997,6 +2069,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     }
+ 
+     CustomCornersBackground::Corners main_background_corners;
++    main_background->SetPrimaryColor(
++        IsAmiCard() ? CustomCorners::ColorChoice(CustomCorners::FrameTheme())
++                    : CustomCorners::ColorChoice(CustomCorners::ToolbarTheme()));
++    if (IsAmiSidebar() && layout_data_->window_state == WindowState::kNormal) {
++      main_background_corners[CornerOrientation::kTopTrailing] =
++          main_background->GetWindowCorner(/*upper=*/true);
++    }
+ 
+     // Frame-colored corners are shown at the top in horizontal tabstrip mode.
+     // This doesn't apply in fullscreen, as the tabstrip is not in the window.
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h
+index 462a892..f2280f8 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h
+@@ -85,6 +85,11 @@ class BrowserViewTabbedLayoutImpl : public BrowserViewLayoutImpl {
+   // Returns the current state of the vertical tabstrip.
+   VerticalTabStripCollapsedState GetVerticalTabStripCollapsedState() const;
+ 
++  // The page is a rounded card on the colour of the frame.
++  bool IsAmiCard() const;
++  // The toolbar is at the top of the side panel, above the tabs.
++  bool IsAmiSidebar() const;
++
+   // These helper functions are called during `DoPreLayoutCalculations()` to set
+   // up `layout_data_`.
+   HorizontalLayout CalculateHorizontalLayout(BrowserLayoutParams& params) const;
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 6aab264..59ea4e7 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -54,6 +54,7 @@
+ #include "chrome/browser/ui/views/tabs/organizer/organizer_panel_view.h"
+ #include "chrome/browser/ui/views/tabs/shared/drop_arrow.h"
+ #include "chrome/browser/ui/views/tabs/vertical/top_container_button.h"
++#include "chrome/browser/ui/views/tabs/vertical/ami_sidebar.h"
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.h"
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_focus_swipe_controller.h"
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h"
+@@ -182,7 +183,7 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+   bottom_button_container_->SetProperty(
+       views::kFlexBehaviorKey,
+       views::FlexSpecification(views::MinimumFlexSizeRule::kPreferred,
+-                               views::MaximumFlexSizeRule::kUnbounded));
++                               views::MaximumFlexSizeRule::kPreferred));
+   bottom_button_container_->SetProperty(
+       views::kMarginsKey,
+       gfx::Insets::TLBR(
+@@ -193,6 +194,28 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+   gemini_button_ =
+       content_area_view_->AddChildView(std::make_unique<views::View>());
+ 
++  // Ami: the space and the new tab row are above the tabs, the spaces below.
++  gemini_button_->SetProperty(
++      views::kFlexBehaviorKey,
++      views::FlexSpecification(views::LayoutOrientation::kVertical,
++                               views::MinimumFlexSizeRule::kScaleToZero,
++                               views::MaximumFlexSizeRule::kUnbounded));
++  top_button_separator_->SetVisible(false);
++  content_area_view_->ReorderChildView(bottom_button_container_, 0);
++  content_area_view_
++      ->AddChildViewAt(std::make_unique<AmiSidebarPart>(
++                           AmiSidebarPart::Kind::kSpaceName,
++                           browser_view->browser(), state_controller_),
++                       0)
++      ->SetProperty(views::kMarginsKey,
++                    gfx::Insets::VH(4, region_horizontal_padding));
++  content_area_view_
++      ->AddChildView(std::make_unique<AmiSidebarPart>(
++          AmiSidebarPart::Kind::kSpaces, browser_view->browser(),
++          state_controller_))
++      ->SetProperty(views::kMarginsKey,
++                    gfx::Insets::VH(0, region_horizontal_padding));
++
+   // Views that go into the content area above
+   // --------------
+ 
+@@ -349,7 +372,8 @@ bool VerticalTabStripRegionView::IsPositionInWindowCaption(
+     }
+     if (child == content_area_view_) {
+       for (views::View* grandchild : child->children()) {
+-        if (grandchild->GetVisible() && IsHitInView(grandchild, point)) {
++        if (grandchild != gemini_button_ && grandchild->GetVisible() &&
++            IsHitInView(grandchild, point)) {
+           return false;
+         }
+       }
+@@ -869,7 +893,7 @@ void VerticalTabStripRegionView::AddTabStripView(
+       views::kMarginsKey,
+       gfx::Insets::VH(
+           GetLayoutConstant(
+-              LayoutConstant::kVerticalTabStripCollapsedVerticalPadding),
++              LayoutConstant::kVerticalTabStripFlatEdgeButtonPadding),
+           0));
+ 
+   views::View* const content_parent =
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index a692124..0580f80 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -272,7 +272,7 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
+                  !full_popup_completed_first_paint;
+         }));
+     views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+-    views::InstallPillHighlightPathGenerator(this);
++    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 11);
+ 
+ #if BUILDFLAG(OS_LEVEL_GEOLOCATION_PERMISSION_SUPPORTED)
+     if (features::IsOsLevelGeolocationPermissionSupportEnabled()) {
+@@ -575,8 +575,8 @@ int LocationBarView::GetBorderRadius() const {
+ 
+ // static
+ int LocationBarView::ComputeBorderRadius(gfx::Size size) {
+-  return ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
+-      views::Emphasis::kMaximum, size);
++  // Ami: a rounded box, not a full pill.
++  return std::min(11, size.height() / 2);
+ }
+ 
+ // static
+diff --git a/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc b/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc
+index d50835d..3e9ebf3 100644
+--- a/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc
++++ b/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc
+@@ -88,8 +88,11 @@ bool ShouldShowSecurityChipText(const LocationBarModel* model,
+   }
+ 
+   const GURL& url = model->GetURL();
+-  if (url.SchemeIs(content::kChromeUIScheme) ||
+-      url.SchemeIs(extensions::kExtensionScheme) ||
++  // Ami: the address bar is too narrow for the name of the browser.
++  if (url.SchemeIs(content::kChromeUIScheme)) {
++    return false;
++  }
++  if (url.SchemeIs(extensions::kExtensionScheme) ||
+       url.SchemeIs(url::kFileScheme) ||
+       url.SchemeIs(web_distiller::kWebDistillerScheme) ||
+       (model->IsContextualTasksPage() &&
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+index 7093f53..5e0da42 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_views.cc
+@@ -91,6 +91,14 @@ std::optional<gfx::Rect> GetDebugWidgetBounds(
+   return frame_bounds;
+ }
+ 
++// Ami: the address bar in the side panel is too narrow for the answers. They
++// get a box of their own below it that goes over the page.
++constexpr int kAmiPopupWidth = 600;
++constexpr int kAmiPopupGap = 6;
++bool IsInSidePanel(const LocationBarView* location_bar_view) {
++  return location_bar_view->width() < kAmiPopupWidth / 2;
++}
++
+ }  // namespace
+ 
+ class OmniboxPopupViewViews::PopupWidget final : public ThemeCopyingWidget {
+@@ -123,7 +131,9 @@ class OmniboxPopupViewViews::PopupWidget final : public ThemeCopyingWidget {
+         contents, contents->location_bar_view_, /*forward_mouse_events=*/true));
+   }
+ 
+-  void SetTargetBounds(const gfx::Rect& bounds) {
++  void SetTargetBounds(const gfx::Rect& bounds, bool cutout) {
++    static_cast<RoundedOmniboxResultsFrame*>(GetContentsView())
++        ->SetCutoutVisibility(cutout);
+     base::AutoReset<bool> reset(&is_setting_popup_bounds_, true);
+     SetBounds(bounds);
+   }
+@@ -311,7 +321,8 @@ OmniboxPopupSelection OmniboxPopupViewViews::GetSelection() const {
+ 
+ void OmniboxPopupViewViews::UpdatePopupBounds() {
+   if (widget_) {
+-    widget_->SetTargetBounds(GetTargetBounds());
++    widget_->SetTargetBounds(GetTargetBounds(),
++                             !IsInSidePanel(location_bar_view_));
+   }
+ }
+ 
+@@ -452,7 +463,8 @@ void OmniboxPopupViewViews::UpdatePopupAppearance() {
+   }
+ 
+   UpdateContextualSuggestionsGroup(grouped_matches_start_index);
+-  widget_->SetTargetBounds(GetTargetBounds());
++  widget_->SetTargetBounds(GetTargetBounds(),
++                             !IsInSidePanel(location_bar_view_));
+ 
+   if (!was_open) {
+     widget_->ShowAnimated();
+@@ -744,6 +756,17 @@ gfx::Rect OmniboxPopupViewViews::GetTargetBounds() const {
+   content_rect.Inset(
+       -RoundedOmniboxResultsFrame::GetLocationBarAlignmentInsets());
+   content_rect.set_height(popup_height);
++  if (IsInSidePanel(location_bar_view_)) {
++    const gfx::Rect bar = location_bar_view_->GetBoundsInScreen();
++    const int right =
++        location_bar_view_->GetWidget()->GetWindowBoundsInScreen().right() -
++        bar.x();
++    content_rect =
++        gfx::Rect(bar.x(), bar.bottom() + kAmiPopupGap,
++                  std::max(bar.width(), std::min(kAmiPopupWidth, right - 10)),
++                  popup_height -
++                      RoundedOmniboxResultsFrame::GetNonResultSectionHeight());
++  }
+ 
+   if (omnibox::IsWebUIOmniboxPopupEnabled() &&
+       !location_bar_view_->is_full_webui_omnibox() &&
+diff --git a/chrome/browser/ui/views/page_action/page_action_view.cc b/chrome/browser/ui/views/page_action/page_action_view.cc
+index c34fb8a..32f5597 100644
+--- a/chrome/browser/ui/views/page_action/page_action_view.cc
++++ b/chrome/browser/ui/views/page_action/page_action_view.cc
+@@ -311,7 +311,11 @@ std::u16string PageActionView::GetAccessibleName() const {
+ }
+ 
+ void PageActionView::SetVisible(bool visible) {
+-  IconLabelBubbleView::SetVisible(visible);
++  // Ami: the address bar is narrow. Installing a page is in the menu and
++  // cookies are in the site information, so neither needs an icon here.
++  const auto id = action_item_ ? action_item_->GetActionId() : std::nullopt;
++  IconLabelBubbleView::SetVisible(visible && id != kActionInstallPwa &&
++                                  id != kActionShowCookieControls);
+ }
+ 
+ bool PageActionView::GetDeclaredVisible() const {
+diff --git a/chrome/browser/ui/views/tabs/vertical/BUILD.gn b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
+index fdbeaca..765e871 100644
+--- a/chrome/browser/ui/views/tabs/vertical/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
+@@ -7,6 +7,9 @@ import("//chrome/common/features.gni")
+ 
+ source_set("vertical") {
+   sources = [
++    "ami_google.h",
++    "ami_sidebar.h",
++    "ami_snapshot.h",
+     "top_container_button.h",
+     "vertical_tab_strip_bottom_container.h",
+     "vertical_tab_strip_expand_on_hover_lock.h",
+@@ -36,6 +39,9 @@ source_set("vertical") {
+ 
+ source_set("impl") {
+   sources = [
++    "ami_google.cc",
++    "ami_sidebar.cc",
++    "ami_snapshot.cc",
+     "top_container_button.cc",
+     "vertical_tab_strip_bottom_container.cc",
+     "vertical_tab_strip_expand_on_hover_lock.cc",
+diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.cc b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.cc
+index 64150f8..a76c6ac 100644
+--- a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.cc
++++ b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.cc
+@@ -40,6 +40,9 @@ VerticalTabStripBottomContainer::VerticalTabStripBottomContainer(
+           record_new_tab_button_pressed);
+ 
+   new_tab_button_ = AddChildView(std::move(new_tab_button));
++  // A quiet row like the tabs, with words next to the plus.
++  new_tab_button_->SetShouldShowLabel(true);
++  new_tab_button_->SetPaintTransparent(true);
+ 
+   OnCollapseStateChanged(state_controller->GetCollapseState());
+   collapsed_state_change_subscription_ =
+diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
+index a0f701f..645dfd5 100644
+--- a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
++++ b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
+@@ -119,6 +119,18 @@ views::ProposedLayout VerticalTabStripTopContainer::CalculateProposedLayout(
+                                                  : parent()->width(),
+                 toolbar_height_);
+ 
++  // Ami has one button for the side panel, in the toolbar. Search in the tabs
++  // stays on its keyboard shortcut.
++  if (collapse_button_) {
++    layout.child_layouts.emplace_back(collapse_button_.get(),
++                                      /*visible=*/false);
++  }
++  if (combo_button_) {
++    layout.child_layouts.emplace_back(combo_button_.get(), /*visible=*/false);
++  }
++  layout.host_size = host_size;
++  return layout;
++
+   // If we're trying to get the minimum size, it will ask for layout for size
+   // bounds {0, 0}, but overflow is based on available size.
+   const int available_width =
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index b8c6263..2360b00 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -108,6 +108,7 @@
+ #include "chrome/browser/ui/views/toolbar/split_tabs_button.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_controller.h"
++#include "chrome/browser/ui/toolbar/toolbar_actions_model.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_divider.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_glic_actor_task_icon.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_glic_button.h"
+@@ -223,6 +224,29 @@ constexpr int kGlicButtonMargin = 5;
+ // Returns whether `point` should be treated as part of the caption area in
+ // `view`. Recursively traverses into icon containers to correctly handle
+ // padding between buttons.
++// The rows of the toolbar when it is in the side panel.
++constexpr int kAmiTopRow = 44;
++constexpr int kAmiBarHeight = 38;
++constexpr int kAmiPadding = 10;
++constexpr int kAmiButton = 28;
++constexpr int kAmiGap = 6;
++
++class AmiToolbarLayout : public views::FlexLayout {
++ public:
++  explicit AmiToolbarLayout(const ToolbarView* toolbar) : toolbar_(toolbar) {}
++
++ protected:
++  views::ProposedLayout CalculateProposedLayout(
++      const views::SizeBounds& size_bounds) const override {
++    return toolbar_->ami_sidebar()
++               ? toolbar_->CalculateAmiLayout(size_bounds)
++               : views::FlexLayout::CalculateProposedLayout(size_bounds);
++  }
++
++ private:
++  const raw_ptr<const ToolbarView> toolbar_;
++};
++
+ bool IsPositionInWindowCaptionForView(const views::View* view,
+                                       const gfx::Point& point) {
+   for (const views::View* child : view->children()) {
+@@ -433,6 +457,14 @@ void ToolbarView::Init() {
+ #endif
+ 
+   // Always add children in order from left to right, for accessibility.
++  ami_toggle_ = AddChildView(std::make_unique<ToolbarButton>(
++      base::BindRepeating(callback, browser_,
++                          IDC_TOGGLE_VERTICAL_TABS_COLLAPSE)));
++  ami_toggle_->SetVectorIcon(kDockToRightIcon);
++  ami_toggle_->SetTooltipText(u"Хажуугийн самбарыг хураах, дэлгэх");
++  ami_toggle_->GetViewAccessibility().SetName(
++      u"Хажуугийн самбарыг хураах, дэлгэх");
++  ami_toggle_->SetVisible(false);
+   if (!features::IsWebUIBackForwardButtonEnabled()) {
+     back_ = AddChildView(std::make_unique<BackForwardButton>(
+         BackForwardButton::Direction::kBack,
+@@ -1435,6 +1467,9 @@ gfx::Size ToolbarView::CalculatePreferredSize(
+       break;
+     case DisplayMode::kNormal:
+       size = AccessiblePaneView::CalculatePreferredSize(available_size);
++      if (ami_sidebar_) {
++        break;
++      }
+       // Because there are odd cases where something causes one of the views in
+       // the toolbar to report an unreasonable height (see crbug.com/41471763),
+       // we cap the height at the size of known child views (location bar and
+@@ -1463,6 +1498,11 @@ gfx::Size ToolbarView::GetMinimumSize() const {
+       break;
+     case DisplayMode::kNormal:
+       size = AccessiblePaneView::GetMinimumSize();
++      if (ami_sidebar_) {
++        // The buttons of the window are in the middle of this row.
++        size.set_height(kAmiTopRow);
++        break;
++      }
+       // Because there are odd cases where something causes one of the views in
+       // the toolbar to report an unreasonable height (see crbug.com/41471763),
+       // we cap the height at the size of known child views (location bar and
+@@ -1515,7 +1555,7 @@ void ToolbarView::Layout(PassKey) {
+     const bool was_overflow_button_visible =
+         toolbar_controller_->overflow_button()->GetVisible();
+     const bool show_overflow_button =
+-        toolbar_controller_->ShouldShowOverflowButton(size());
++        !ami_sidebar_ && toolbar_controller_->ShouldShowOverflowButton(size());
+     if (was_overflow_button_visible != show_overflow_button) {
+       views::ManualLayoutUtil(layout_manager_)
+           .SetViewHidden(toolbar_controller_->overflow_button(),
+@@ -1577,6 +1617,80 @@ views::View* ToolbarView::GetDefaultFocusableChild() {
+   return location_bar_view_;
+ }
+ 
++void ToolbarView::SetAmiMode(bool vertical, bool sidebar) {
++  if (!ami_toggle_) {
++    return;
++  }
++  if (ami_toggle_->GetVisible() != vertical) {
++    ami_toggle_->SetVisible(vertical);
++  }
++  if (ami_sidebar_ != sidebar) {
++    ami_sidebar_ = sidebar;
++    InvalidateLayout(/*avoid_propagate_during_layout=*/true);
++  }
++}
++
++views::ProposedLayout ToolbarView::CalculateAmiLayout(
++    const views::SizeBounds& size_bounds) const {
++  const int width = size_bounds.width().value_or(0);
++  const int inner_width = std::max(0, width - 2 * kAmiPadding);
++  views::ProposedLayout layout;
++  std::vector<const views::View*> placed;
++  auto place = [&](views::View* view, const gfx::Rect& bounds) {
++    layout.child_layouts.push_back(
++        {.child_view = view, .visible = true, .bounds = bounds});
++    placed.push_back(view);
++  };
++
++  int x = width - kAmiPadding;
++  for (views::View* button : std::initializer_list<views::View*>{
++           app_menu_button_, reload_, forward_, back_, ami_toggle_}) {
++    if (button && layout_manager_->CanBeVisible(button)) {
++      x -= kAmiButton;
++      place(button, gfx::Rect(x, (kAmiTopRow - kAmiButton) / 2, kAmiButton,
++                              kAmiButton));
++      x -= 2;
++    }
++  }
++  if (location_bar_view_) {
++    place(location_bar_view_,
++          gfx::Rect(kAmiPadding, kAmiTopRow, inner_width, kAmiBarHeight));
++  }
++
++  // Extensions and buttons that come and go get a row of their own. The profile
++  // button is not needed: the spaces are at the bottom of the side panel.
++  int bottom = kAmiTopRow + kAmiBarHeight;
++  x = kAmiPadding;
++  for (views::View* child : children()) {
++    if (std::ranges::find(placed, child) != placed.end()) {
++      continue;
++    }
++    const gfx::Size size = child->GetPreferredSize();
++    const bool wanted =
++        layout_manager_->CanBeVisible(child) && !size.IsEmpty() &&
++        child != avatar_ && child != overflow_button_ &&
++        !views::IsViewClass<ToolbarDivider>(child) &&
++        (child != extensions_container_ ||
++         !ToolbarActionsModel::Get(browser_->GetProfile())
++              ->action_ids()
++              .empty());
++    if (!wanted) {
++      layout.child_layouts.push_back({.child_view = child, .visible = false});
++      continue;
++    }
++    const int child_width =
++        std::clamp(width - kAmiPadding - x, 0, size.width());
++    place(child, gfx::Rect(x, kAmiTopRow + kAmiBarHeight + kAmiGap, child_width,
++                           size.height()));
++    x += child_width + 2;
++    bottom = std::max(
++        bottom, kAmiTopRow + kAmiBarHeight + kAmiGap + size.height());
++  }
++
++  layout.host_size = gfx::Size(width, bottom + kAmiGap);
++  return layout;
++}
++
+ void ToolbarView::InitLayout() {
+   const int default_margin =
+       GetLayoutConstant(LayoutConstant::kToolbarIconDefaultMargin);
+@@ -1603,7 +1717,7 @@ void ToolbarView::InitLayout() {
+                                views::MaximumFlexSizeRule::kUnbounded)
+           .WithOrder(location_bar_flex_order);
+ 
+-  layout_manager_ = SetLayoutManager(std::make_unique<views::FlexLayout>());
++  layout_manager_ = SetLayoutManager(std::make_unique<AmiToolbarLayout>(this));
+ 
+   layout_manager_->SetOrientation(views::LayoutOrientation::kHorizontal)
+       .SetCrossAxisAlignment(views::LayoutAlignment::kCenter)
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.h b/chrome/browser/ui/views/toolbar/toolbar_view.h
+index be29078..c81068b 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.h
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
+@@ -200,6 +200,13 @@ class ToolbarView : public views::AccessiblePaneView,
+   MediaToolbarButton* media_button() const { return media_button_; }
+   HomeButton* home_button() const { return home_; }
+ 
++  // Ami: `vertical` is true with the tabs at the side, `sidebar` when the
++  // toolbar itself is in the side panel and has the shape of a column.
++  void SetAmiMode(bool vertical, bool sidebar);
++  bool ami_sidebar() const { return ami_sidebar_; }
++  views::ProposedLayout CalculateAmiLayout(
++      const views::SizeBounds& size_bounds) const;
++
+   // Returns the native Views Glic button, or nullptr if the Glic button is not
+   // created or is rendered by the WebUI toolbar (`features::kWebUIGlicButton`).
+   views::LabelButton* GetGlicButton();
+@@ -471,6 +478,9 @@ class ToolbarView : public views::AccessiblePaneView,
+   // Whether this toolbar has been initialized.
+   bool initialized_ = false;
+ 
++  bool ami_sidebar_ = false;
++  raw_ptr<ToolbarButton> ami_toggle_ = nullptr;
++
+   // A chevron button that indicates some toolbar elements have overflowed
+   // due to small toolbar view width. Visibility controlled by
+   // `toolbar_controller_`.
+diff --git a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party.mojom b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party.mojom
+index 807082e..2e65ffc 100644
+--- a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party.mojom
++++ b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party.mojom
+@@ -39,6 +39,9 @@ interface PageHandlerFactory {
+ interface PageHandler {
+   // Called to update the theme.
+   UpdateTheme();
++
++  // Puts the cursor in the address bar.
++  FocusAddressBar();
+ };
+ 
+ // WebUI-side handler for requests from the browser.
+diff --git a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.cc b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.cc
+index c33be69..dd07bf3 100644
+--- a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.cc
++++ b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.cc
+@@ -16,6 +16,7 @@
+ #include "components/prefs/pref_service.h"
+ #include "components/search/ntp_features.h"
+ #include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_delegate.h"
+ #include "ui/color/color_provider.h"
+ #include "ui/gfx/color_utils.h"
+ #include "ui/native_theme/native_theme.h"
+@@ -51,6 +52,12 @@ void NewTabPageThirdPartyHandler::UpdateTheme() {
+   NotifyAboutTheme();
+ }
+ 
++void NewTabPageThirdPartyHandler::FocusAddressBar() {
++  if (auto* const delegate = web_contents_->GetDelegate()) {
++    delegate->SetFocusToLocationBar();
++  }
++}
++
+ void NewTabPageThirdPartyHandler::OnThemeChanged() {
+   NotifyAboutTheme();
+ }
+diff --git a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.h b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.h
+index 8677de7..035477f 100644
+--- a/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.h
++++ b/chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_handler.h
+@@ -51,6 +51,7 @@ class NewTabPageThirdPartyHandler
+ 
+   // new_tab_page_third_party::mojom::PageHandler:
+   void UpdateTheme() override;
++  void FocusAddressBar() override;
+ 
+  private:
+   // ThemeServiceObserver:
+diff --git a/chrome/browser/ui/webui/signin/profile_picker_handler.cc b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
+index bc57c44..452805c 100644
+--- a/chrome/browser/ui/webui/signin/profile_picker_handler.cc
++++ b/chrome/browser/ui/webui/signin/profile_picker_handler.cc
+@@ -49,6 +49,7 @@
+ #include "chrome/browser/ui/profiles/profile_view_utils.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/profiles/profile_management_types.h"
++#include "chrome/browser/ui/views/tabs/vertical/ami_sidebar.h"
+ #include "chrome/browser/ui/webui/profile_helper.h"
+ #include "chrome/browser/ui/webui/signin/signin_error_ui.h"
+ #include "chrome/browser/ui/webui/signin/signin_ui_error.h"
+@@ -238,6 +239,8 @@ base::DictValue CreateProfileState(const ProfileAttributesEntry* entry,
+   profile_entry.Set("profileCardButtonLabel", profileCardButtonLabel);
+   profile_entry.Set("hasAvatarRing", has_gradient_ring);
+   profile_entry.Set("avatarIcon", icon_url);
++  profile_entry.Set("hue", color_utils::SkColorToRgbaString(
++                               AmiSpaceHue(entry->GetPath())));
+   return profile_entry;
+ }
+ 
+@@ -609,16 +612,25 @@ void ProfilePickerHandler::HandleContinueWithoutAccount(
+     const base::ListValue& args) {
+   CHECK_EQ(1U, args.size());
+ 
+-  // profileColor is undefined for the default theme.
+-  std::optional<SkColor> profile_color;
+-  if (args[0].is_int()) {
+-    profile_color = args[0].GetInt();
+-  }
+-
+   RecordProfilePickerAction(ProfilePickerAction::kLaunchNewProfile);
+   ProfileMetrics::LogProfileAddNewUser(
+       ProfileMetrics::ADD_NEW_PROFILE_PICKER_LOCAL);
+-  ProfilePicker::SwitchToSignedOutPostIdentityFlow(profile_color);
++  CreateAmiSpace(base::BindOnce(
++      [](base::WeakPtr<ProfilePickerHandler> self, Profile* profile) {
++        if (!self) {
++          return;
++        }
++        if (!profile) {
++          self->OnResetPickerButtons(false);
++          return;
++        }
++        ProfilePicker::PickProfile(
++            profile->GetPath(),
++            ProfilePicker::ProfilePickingArgs{
++                .open_settings = false, .should_record_startup_metrics = false},
++            base::BindOnce(&ProfilePickerHandler::OnResetPickerButtons, self));
++      },
++      weak_factory_.GetWeakPtr()));
+ }
+ 
+ void ProfilePickerHandler::HandleGetProfileState(const base::ListValue& args) {
+diff --git a/components/new_or_sad_tab_strings.grdp b/components/new_or_sad_tab_strings.grdp
+index 21a8aae..7748f33 100644
+--- a/components/new_or_sad_tab_strings.grdp
++++ b/components/new_or_sad_tab_strings.grdp
+@@ -113,11 +113,11 @@
+       <!-- New Tab -->
+       <message name="IDS_NEW_TAB_TITLE"
+                desc="Title of the new tab page, not to be confused with the action of opening a new tab.">
+-        New Tab
++        Шинэ таб
+       </message>
+       <message name="IDS_NEW_INCOGNITO_TAB_TITLE"
+                desc="Title of the new incognito tab page, not to be confused with the action of opening a new incognito tab.">
+-        New Incognito Tab
++        Нууцлалтай таб
+       </message>
+       <message name="IDS_NEW_ISOLATED_TAB_TITLE"
+                desc="Title of the new isolated tab page, not to be confused with the action of opening a new isolated tab.">
+@@ -155,7 +155,7 @@
+       <!-- TODO(msramek): Merge with the above section once this is fully launched. -->
+ 
+       <message name="IDS_NEW_TAB_OTR_TITLE" desc="Title of the Incognito new tab page. The Incognito mode provides private browsing experience by hiding browsing activity from other people using the same device. However, it does not make the user completely invisible or anonymous; please don't translate it as such." formatter_data="android_java">
+-        You’ve gone Incognito
++        Нууцлалтай цонх
+       </message>
+       <if expr="not is_android">
+         <message name="IDS_NEW_TAB_OTR_SUBTITLE" desc="Subtitle of the Incognito new tab page, explaining to the user that the Incognito mode hides their browsing activity from other people using the same device. The second sentence clarifies that there are two important exceptions from this rule - downloaded files and added bookmarks will be persisted even after the Incognito session is closed.">
+@@ -163,7 +163,7 @@
+         </message>
+       </if>
+       <message name="IDS_NEW_TAB_OTR_SUBTITLE_WITH_READING_LIST" desc="Subtitle of the Incognito new tab page, explaining to the user that the Incognito mode hides their browsing activity from other people using the same device. The second sentence clarifies that there are two important exceptions from this rule - downloaded files and added bookmarks will be persisted even after the Incognito session is closed." formatter_data="android_java">
+-        Others who use this device won’t see your activity, so you can browse more privately. This won't change how data is collected by websites you visit and the services they use, including Google. Downloads, bookmarks and reading list items will be saved.
++        Энэ төхөөрөмжийн бусад хэрэглэгч таны үзсэнийг харахгүй. Харин сайтууд таны өгөгдлийг цуглуулдаг хэвээрээ. Татсан файл, хавчуурга хадгалагдана.
+       </message>
+        <if expr="_google_chrome">
+         <message name="IDS_NEW_TAB_OTR_NOT_SAVED" desc="Bullet points listing data that are not saved in the Incognito mode. 'Browsing history' means a history of visited websites. 'Cookies and site data' refers to data saved by websites on the user's device (e.g. sign-in state, preferences, etc.). 'Information entered in forms' refers to names, addresses, passwords etc. that users enter into forms on the web." formatter_data="android_java">
+@@ -177,20 +177,20 @@
+       </if>
+       <if expr="not _google_chrome">
+         <message name="IDS_NEW_TAB_OTR_NOT_SAVED" desc="Bullet points listing data that are not saved in the Incognito mode. 'Browsing history' means a history of visited websites. 'Cookies and site data' refers to data saved by websites on the user's device (e.g. sign-in state, preferences, etc.). 'Information entered in forms' refers to names, addresses, passwords etc. that users enter into forms on the web." formatter_data="android_java">
+-          Chromium <ph name="BEGIN_EMPHASIS">&lt;em&gt;</ph>won’t save<ph name="END_EMPHASIS">&lt;/em&gt;</ph>:
++          Ami <ph name="BEGIN_EMPHASIS">&lt;em&gt;</ph>хадгалахгүй<ph name="END_EMPHASIS">&lt;/em&gt;</ph>:
+           <ph name="BEGIN_LIST">&lt;ul&gt;</ph>
+-            <ph name="LIST_ITEM">&lt;li&gt;</ph>Your browsing history
+-            <ph name="LIST_ITEM">&lt;li&gt;</ph>Cookies and site data
+-            <ph name="LIST_ITEM">&lt;li&gt;</ph>Information entered in forms
++            <ph name="LIST_ITEM">&lt;li&gt;</ph>Үзсэн хуудсууд
++            <ph name="LIST_ITEM">&lt;li&gt;</ph>Күүки ба сайтын өгөгдөл
++            <ph name="LIST_ITEM">&lt;li&gt;</ph>Маягтад бичсэн зүйл
+           <ph name="END_LIST">&lt;/ul&gt;</ph>
+         </message>
+       </if>
+       <message name="IDS_NEW_TAB_OTR_VISIBLE" desc="Bullet points listing entities that might be able to see the user's Incognito activity. The bullet points elaborate on the fact that Incognito only provides privacy with respect to other users on the same device. Websites you visit still know that you visited them. Your employer, school, and/or internet service provider can still monitor network traffic, even if it comes from the Incognito mode." formatter_data="android_java">
+-        Your activity <ph name="BEGIN_EMPHASIS">&lt;em&gt;</ph>might still be visible<ph name="END_EMPHASIS">&lt;/em&gt;</ph> to:
++        Таныг <ph name="BEGIN_EMPHASIS">&lt;em&gt;</ph>харж болох<ph name="END_EMPHASIS">&lt;/em&gt;</ph> хүмүүс:
+         <ph name="BEGIN_LIST">&lt;ul&gt;</ph>
+-          <ph name="LIST_ITEM">&lt;li&gt;</ph>Websites you visit
+-          <ph name="LIST_ITEM">&lt;li&gt;</ph>Your employer or school
+-          <ph name="LIST_ITEM">&lt;li&gt;</ph>Your internet service provider
++          <ph name="LIST_ITEM">&lt;li&gt;</ph>Таны орсон сайтууд
++          <ph name="LIST_ITEM">&lt;li&gt;</ph>Ажил, сургууль
++          <ph name="LIST_ITEM">&lt;li&gt;</ph>Интернэт үйлчилгээ үзүүлэгч
+         <ph name="END_LIST">&lt;/ul&gt;</ph>
+       </message>
+       <message name="IDS_NEW_TAB_OPENS_HC_ARTICLE_IN_NEW_TAB" desc="ARIA (accessibility) label describing a link which opens a help center article in a new tab.">
+diff --git a/components/omnibox/browser/vector_icons/chrome_product.icon b/components/omnibox/browser/vector_icons/chrome_product.icon
+index bf04813..48e164b 100644
+--- a/components/omnibox/browser/vector_icons/chrome_product.icon
++++ b/components/omnibox/browser/vector_icons/chrome_product.icon
+@@ -1,48 +1,10 @@
+-// Copyright 2026 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+ CANVAS_DIMENSIONS, 24,
+-FILL_RULE_NONZERO,
+-MOVE_TO, 9.18f, 14.9f,
+-R_CUBIC_TO, 0.78f, 0.79f, 1.72f, 1.18f, 2.82f, 1.18f,
+-R_CUBIC_TO, 1.1f, 0, 2.04f, -0.39f, 2.82f, -1.18f,
+-R_CUBIC_TO, 0.79f, -0.78f, 1.18f, -1.72f, 1.18f, -2.82f,
+-R_CUBIC_TO, 0, -1.1f, -0.39f, -2.04f, -1.18f, -2.82f,
+-R_CUBIC_TO, -0.78f, -0.78f, -1.72f, -1.18f, -2.82f, -1.18f,
+-R_CUBIC_TO, -1.1f, 0, -2.04f, 0.39f, -2.82f, 1.18f,
+-CUBIC_TO, 8.39f, 10.04f, 8, 10.98f, 8, 12.07f,
+-R_CUBIC_TO, 0, 1.1f, 0.39f, 2.04f, 1.18f, 2.82f,
+-CLOSE,
+-MOVE_TO, 12, 18.07f,
+-R_CUBIC_TO, 0.22f, 0, 0.43f, -0.01f, 0.63f, -0.02f,
+-R_CUBIC_TO, 0.2f, -0.02f, 0.4f, -0.05f, 0.6f, -0.1f,
+-LINE_TO, 10.88f, 22,
+-R_CUBIC_TO, -2.52f, -0.28f, -4.62f, -1.36f, -6.32f, -3.24f,
+-CUBIC_TO, 2.85f, 16.89f, 2, 14.66f, 2, 12.07f,
+-R_CUBIC_TO, 0, -0.7f, 0.07f, -1.38f, 0.2f, -2.03f,
+-R_CUBIC_TO, 0.13f, -0.66f, 0.34f, -1.29f, 0.6f, -1.89f,
+-R_LINE_TO, 4, 6.93f,
+-R_ARC_TO, 5.97f, 5.97f, 0, 0, 0, 2.15f, 2.18f,
+-R_CUBIC_TO, 0.92f, 0.55f, 1.93f, 0.82f, 3.05f, 0.82f,
+-CLOSE,
+-R_MOVE_TO, 0, -12,
+-R_CUBIC_TO, -1.33f, 0, -2.52f, 0.39f, -3.55f, 1.16f,
+-CUBIC_TO, 7.42f, 8.01f, 6.7f, 9, 6.3f, 10.2f,
+-LINE_TO, 3.95f, 6.15f,
+-R_ARC_TO, 10.3f, 10.3f, 0, 0, 1, 3.46f, -2.96f,
+-R_CUBIC_TO, 1.39f, -0.74f, 2.92f, -1.11f, 4.59f, -1.11f,
+-R_CUBIC_TO, 1.65f, 0, 3.17f, 0.36f, 4.55f, 1.09f,
+-ARC_TO, 10.17f, 10.17f, 0, 0, 1, 20, 6.07f,
+-CLOSE,
+-R_MOVE_TO, 9.15f, 2,
+-R_CUBIC_TO, 0.29f, 0.62f, 0.5f, 1.26f, 0.64f, 1.93f,
+-R_CUBIC_TO, 0.14f, 0.67f, 0.21f, 1.36f, 0.21f, 2.07f,
+-R_CUBIC_TO, 0, 2.59f, -0.85f, 4.81f, -2.54f, 6.68f,
+-R_CUBIC_TO, -1.69f, 1.87f, -3.78f, 2.95f, -6.26f, 3.25f,
+-R_LINE_TO, 4, -6.93f,
+-R_CUBIC_TO, 0.25f, -0.43f, 0.45f, -0.9f, 0.59f, -1.41f,
+-R_CUBIC_TO, 0.14f, -0.51f, 0.21f, -1.04f, 0.21f, -1.59f,
+-R_CUBIC_TO, 0, -0.78f, -0.14f, -1.51f, -0.41f, -2.19f,
+-R_ARC_TO, 6.07f, 6.07f, 0, 0, 0, -1.14f, -1.81f,
+-CLOSE
++STROKE, 2.4,
++MOVE_TO, 6.5, 19.5,
++LINE_TO, 12, 5,
++LINE_TO, 17.5, 19.5,
++NEW_PATH,
++STROKE, 1.6,
++MOVE_TO, 2.6, 16.6,
++CUBIC_TO, 4.6, 18.6, 11, 17.8, 16.6, 15.6,
++CUBIC_TO, 20.8, 13.9, 22.8, 11.6, 21.4, 10.2
+diff --git a/components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon b/components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon
+index 5c35bda..48e164b 100644
+--- a/components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon
++++ b/components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon
+@@ -1,51 +1,10 @@
+-// Copyright 2023 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-CANVAS_DIMENSIONS, 15,
+-MOVE_TO, 4.92, 7.5,
+-R_CUBIC_TO, 0, 0.71, 0.25, 1.31, 0.76, 1.82,
+-R_CUBIC_TO, 0.51, 0.51, 1.12, 0.76, 1.82, 0.76,
+-R_CUBIC_TO, 0.7, 0, 1.31, -0.25, 1.82, -0.76,
+-R_CUBIC_TO, 0.51, -0.51, 0.76, -1.12, 0.76, -1.82,
+-R_CUBIC_TO, 0, -0.7, -0.25, -1.31, -0.76, -1.82,
+-R_ARC_TO, 2.49, 2.49, 0, 0, 0, -1.82, -0.76,
+-R_CUBIC_TO, -0.7, 0, -1.31, 0.25, -1.82, 0.76,
+-R_ARC_TO, 2.49, 2.49, 0, 0, 0, -0.76, 1.82,
+-CLOSE,
+-MOVE_TO, 7.5, 11.48,
+-R_CUBIC_TO, 0.14, 0, 0.28, 0, 0.41, -0.02,
+-R_CUBIC_TO, 0.13, -0.01, 0.26, -0.04, 0.39, -0.07,
+-LINE_TO, 6.77, 14.06,
+-R_CUBIC_TO, -1.65, -0.19, -3.04, -0.89, -4.15, -2.12,
+-CUBIC_TO, 1.5, 10.71, 0.94, 9.24, 0.94, 7.55,
+-R_CUBIC_TO, 0, -0.46, 0.05, -0.9, 0.13, -1.33,
+-R_CUBIC_TO, 0.08, -0.44, 0.22, -0.85, 0.39, -1.25,
+-R_LINE_TO, 2.63, 4.55,
+-R_CUBIC_TO, 0.34, 0.59, 0.81, 1.07, 1.41, 1.43,
+-R_CUBIC_TO, 0.6, 0.36, 1.26, 0.54, 2.01, 0.54,
+-CLOSE,
+-R_MOVE_TO, 0, -7.87,
+-R_CUBIC_TO, -0.87, 0, -1.65, 0.25, -2.33, 0.77,
+-R_ARC_TO, 3.95, 3.95, 0, 0, 0, -1.42, 1.94,
+-LINE_TO, 2.21, 3.66,
+-R_ARC_TO, 6.79, 6.79, 0, 0, 1, 2.27, -1.94,
+-CUBIC_TO, 5.4, 1.22, 6.4, 0.98, 7.5, 0.98,
+-R_CUBIC_TO, 1.1, 0, 2.08, 0.24, 2.99, 0.72,
+-ARC_TO, 6.66, 6.66, 0, 0, 1, 12.76, 3.6,
+-H_LINE_TO, 7.51,
+-R_LINE_TO, -0.01, 0.01,
+-CLOSE,
+-R_MOVE_TO, 6.01, 1.31,
+-R_CUBIC_TO, 0.19, 0.4, 0.32, 0.83, 0.41, 1.27,
+-R_CUBIC_TO, 0.09, 0.44, 0.15, 0.89, 0.15, 1.36,
+-R_CUBIC_TO, 0, 1.7, -0.55, 3.16, -1.68, 4.38,
+-R_CUBIC_TO, -1.11, 1.23, -2.47, 1.93, -4.1, 2.13,
+-R_LINE_TO, 2.63, -4.55,
+-R_CUBIC_TO, 0.17, -0.28, 0.29, -0.59, 0.38, -0.92,
+-R_CUBIC_TO, 0.09, -0.34, 0.15, -0.69, 0.15, -1.05,
+-R_CUBIC_TO, 0, -0.52, -0.09, -0.99, -0.28, -1.42,
+-R_ARC_TO, 3.96, 3.96, 0, 0, 0, -0.74, -1.2,
+-R_H_LINE_TO, 3.08,
+-R_V_LINE_TO, 0.01,
+-CLOSE
++CANVAS_DIMENSIONS, 24,
++STROKE, 2.4,
++MOVE_TO, 6.5, 19.5,
++LINE_TO, 12, 5,
++LINE_TO, 17.5, 19.5,
++NEW_PATH,
++STROKE, 1.6,
++MOVE_TO, 2.6, 16.6,
++CUBIC_TO, 4.6, 18.6, 11, 17.8, 16.6, 15.6,
++CUBIC_TO, 20.8, 13.9, 22.8, 11.6, 21.4, 10.2
+diff --git a/components/omnibox/browser/vector_icons/product_old.icon b/components/omnibox/browser/vector_icons/product_old.icon
+index 89336fe..48e164b 100644
+--- a/components/omnibox/browser/vector_icons/product_old.icon
++++ b/components/omnibox/browser/vector_icons/product_old.icon
+@@ -1,91 +1,10 @@
+-// Copyright 2017 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-CANVAS_DIMENSIONS, 32,
+-MOVE_TO, 8.82, 14.1,
+-CUBIC_TO, 9.25, 12.52, 10.18, 11.12, 11.48, 10.13,
+-CUBIC_TO, 12.77, 9.13, 14.36, 8.59, 16, 8.59,
+-H_LINE_TO, 27.85,
+-CUBIC_TO, 26.65, 6.68, 25.02, 5.09, 23.08, 3.95,
+-CUBIC_TO, 21.14, 2.81, 18.96, 2.16, 16.71, 2.04,
+-CUBIC_TO, 14.47, 1.93, 12.23, 2.36, 10.18, 3.3,
+-CUBIC_TO, 8.14, 4.23, 6.35, 5.65, 4.97, 7.43,
+-LINE_TO, 8.82, 14.1,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 17.92, 23.2,
+-CUBIC_TO, 16.34, 23.63, 14.66, 23.53, 13.15, 22.9,
+-CUBIC_TO, 11.64, 22.28, 10.38, 21.16, 9.56, 19.74,
+-LINE_TO, 9.56, 19.75,
+-LINE_TO, 3.63, 9.48,
+-CUBIC_TO, 2.58, 11.47, 2.02, 13.68, 2, 15.93,
+-CUBIC_TO, 1.98, 18.18, 2.51, 20.4, 3.54, 22.4,
+-CUBIC_TO, 4.56, 24.4, 6.05, 26.13, 7.89, 27.43,
+-CUBIC_TO, 9.72, 28.73, 11.84, 29.57, 14.07, 29.88,
+-LINE_TO, 17.92, 23.2,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 21.27, 10.78,
+-CUBIC_TO, 22.42, 11.93, 23.16, 13.44, 23.38, 15.06,
+-CUBIC_TO, 23.59, 16.68, 23.26, 18.33, 22.44, 19.74,
+-LINE_TO, 22.44, 19.75,
+-LINE_TO, 16.52, 30,
+-CUBIC_TO, 18.77, 29.92, 20.97, 29.3, 22.92, 28.19,
+-CUBIC_TO, 24.88, 27.08, 26.53, 25.52, 27.76, 23.63,
+-CUBIC_TO, 28.98, 21.74, 29.73, 19.59, 29.94, 17.35,
+-CUBIC_TO, 30.15, 15.11, 29.82, 12.86, 28.97, 10.78,
+-H_LINE_TO, 21.27,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 16, 21.28,
+-CUBIC_TO, 18.9, 21.28, 21.25, 18.93, 21.25, 16.03,
+-CUBIC_TO, 21.25, 13.13, 18.9, 10.78, 16, 10.78,
+-CUBIC_TO, 13.1, 10.78, 10.75, 13.13, 10.75, 16.03,
+-CUBIC_TO, 10.75, 18.93, 13.1, 21.28, 16, 21.28,
+-CLOSE,
+-NEW_PATH
+-
+-CANVAS_DIMENSIONS, 16,
+-MOVE_TO, 10.93, 5.38,
+-CUBIC_TO, 11.49, 5.99, 11.83, 6.77, 11.92, 7.59,
+-CUBIC_TO, 12, 8.42, 11.82, 9.25, 11.41, 9.97,
+-H_LINE_TO, 11.41,
+-LINE_TO, 8.52, 14.98,
+-CUBIC_TO, 9.62, 14.9, 10.68, 14.56, 11.62, 13.99,
+-CUBIC_TO, 12.57, 13.42, 13.36, 12.63, 13.94, 11.7,
+-CUBIC_TO, 14.53, 10.76, 14.88, 9.7, 14.97, 8.6,
+-CUBIC_TO, 15.07, 7.5, 14.9, 6.4, 14.49, 5.38,
+-H_LINE_TO, 10.93,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 4.26, 6.77,
+-CUBIC_TO, 4.52, 5.98, 5.02, 5.3, 5.69, 4.81,
+-CUBIC_TO, 6.36, 4.32, 7.17, 4.06, 8, 4.06,
+-H_LINE_TO, 13.79,
+-CUBIC_TO, 13.17, 3.15, 12.34, 2.4, 11.37, 1.87,
+-CUBIC_TO, 10.41, 1.34, 9.33, 1.04, 8.23, 1,
+-CUBIC_TO, 7.13, 0.97, 6.03, 1.19, 5.03, 1.66,
+-CUBIC_TO, 4.04, 2.13, 3.16, 2.82, 2.48, 3.69,
+-LINE_TO, 4.26, 6.77,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 8.81, 11.85,
+-CUBIC_TO, 7.99, 12.02, 7.15, 11.93, 6.39, 11.59,
+-CUBIC_TO, 5.64, 11.26, 5.01, 10.69, 4.59, 9.97,
+-V_LINE_TO, 9.97,
+-LINE_TO, 1.7, 4.96,
+-CUBIC_TO, 1.22, 5.95, 0.98, 7.04, 1, 8.14,
+-CUBIC_TO, 1.02, 9.25, 1.31, 10.33, 1.83, 11.3,
+-CUBIC_TO, 2.35, 12.27, 3.09, 13.11, 3.99, 13.74,
+-CUBIC_TO, 4.9, 14.37, 5.94, 14.78, 7.03, 14.93,
+-LINE_TO, 8.81, 11.85,
+-CLOSE,
+-NEW_PATH,
+-MOVE_TO, 8, 10.63,
+-CUBIC_TO, 9.45, 10.63, 10.63, 9.45, 10.63, 8,
+-CUBIC_TO, 10.63, 6.55, 9.45, 5.38, 8, 5.38,
+-CUBIC_TO, 6.55, 5.38, 5.38, 6.55, 5.38, 8,
+-CUBIC_TO, 5.38, 9.45, 6.55, 10.63, 8, 10.63,
+-CLOSE,
+-NEW_PATH
++CANVAS_DIMENSIONS, 24,
++STROKE, 2.4,
++MOVE_TO, 6.5, 19.5,
++LINE_TO, 12, 5,
++LINE_TO, 17.5, 19.5,
++NEW_PATH,
++STROKE, 1.6,
++MOVE_TO, 2.6, 16.6,
++CUBIC_TO, 4.6, 18.6, 11, 17.8, 16.6, 15.6,
++CUBIC_TO, 20.8, 13.9, 22.8, 11.6, 21.4, 10.2
+diff --git a/components/vector_icons/chromium/product.icon b/components/vector_icons/chromium/product.icon
+index 072c907..48e164b 100644
+--- a/components/vector_icons/chromium/product.icon
++++ b/components/vector_icons/chromium/product.icon
+@@ -1,30 +1,10 @@
+-// Copyright 2015 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+ CANVAS_DIMENSIONS, 24,
+-MOVE_TO, 12, 7.5,
+-R_H_LINE_TO, 8.9,
+-CUBIC_TO, 19.3, 4.2, 15.9, 2, 12, 2,
+-CUBIC_TO, 8.9, 2, 6.1, 3.4, 4.3, 5.6,
+-R_LINE_TO, 3.3, 5.7,
+-R_CUBIC_TO, 0.3, -2.1, 2.2, -3.8, 4.4, -3.8,
+-CLOSE,
+-R_MOVE_TO, 0, 9,
+-R_CUBIC_TO, -1.7, 0, -3.1, -0.9, -3.9, -2.3,
+-LINE_TO, 3.6, 6.5,
+-CUBIC_TO, 2.6, 8.1, 2, 10, 2, 12,
+-R_CUBIC_TO, 0, 5, 3.6, 9.1, 8.4, 9.9,
+-R_LINE_TO, 3.3, -5.7,
+-R_CUBIC_TO, -0.6, 0.2, -1.1, 0.3, -1.7, 0.3,
+-CLOSE,
+-R_MOVE_TO, 4.5, -4.5,
+-R_CUBIC_TO, 0, 0.8, -0.2, 1.6, -0.6, 2.2,
+-LINE_TO, 11.4, 22,
+-R_H_LINE_TO, 0.6,
+-R_CUBIC_TO, 5.5, 0, 10, -4.5, 10, -10,
+-R_CUBIC_TO, 0, -1.2, -0.2, -2.4, -0.6, -3.5,
+-R_H_LINE_TO, -6.6,
+-R_CUBIC_TO, 1, 0.8, 1.7, 2.1, 1.7, 3.5,
+-CLOSE,
+-CIRCLE, 12, 12, 3.5
++STROKE, 2.4,
++MOVE_TO, 6.5, 19.5,
++LINE_TO, 12, 5,
++LINE_TO, 17.5, 19.5,
++NEW_PATH,
++STROKE, 1.6,
++MOVE_TO, 2.6, 16.6,
++CUBIC_TO, 4.6, 18.6, 11, 17.8, 16.6, 15.6,
++CUBIC_TO, 20.8, 13.9, 22.8, 11.6, 21.4, 10.2
+diff --git a/components/vector_icons/chromium/product_refresh.icon b/components/vector_icons/chromium/product_refresh.icon
+index 9551dab..48e164b 100644
+--- a/components/vector_icons/chromium/product_refresh.icon
++++ b/components/vector_icons/chromium/product_refresh.icon
+@@ -1,79 +1,10 @@
+-// Copyright 2024 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+ CANVAS_DIMENSIONS, 24,
+-FILL_RULE_NONZERO,
+-// Transparent
+-PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+-MOVE_TO, 12, 17.99,
+-CUBIC_TO, 15.31, 17.99, 18, 15.31, 18, 11.99,
+-CUBIC_TO, 18, 8.68, 15.31, 5.99, 12, 5.99,
+-CUBIC_TO, 8.69, 5.99, 6, 8.68, 6, 11.99,
+-CUBIC_TO, 6, 15.31, 8.69, 17.99, 12, 17.99,
+-CLOSE,
+-NEW_PATH,
+-FILL_RULE_NONZERO,
+-// Right color
+-PATH_COLOR_ARGB, 0xFF, 0xAE, 0xCB, 0xFA,
+-MOVE_TO, 17.2, 15,
+-LINE_TO, 12.01, 23.99,
+-CUBIC_TO, 14.11, 23.99, 16.18, 23.44, 18, 22.39,
+-CUBIC_TO, 19.83, 21.33, 21.34, 19.82, 22.4, 18,
+-CUBIC_TO, 23.45, 16.17, 24, 14.1, 24, 12,
+-CUBIC_TO, 24, 9.89, 23.44, 7.82, 22.38, 6,
+-LINE_TO, 12, 6,
+-LINE_TO, 11.99, 6.01,
+-CUBIC_TO, 13.05, 6, 14.08, 6.28, 15, 6.8,
+-CUBIC_TO, 15.91, 7.33, 16.67, 8.08, 17.2, 9,
+-CUBIC_TO, 17.73, 9.91, 18, 10.94, 18, 12,
+-CUBIC_TO, 18, 13.05, 17.72, 14.09, 17.2, 15,
+-V_LINE_TO, 15,
+-CLOSE,
+-NEW_PATH,
+-FILL_RULE_NONZERO,
+-// Left color
+-PATH_COLOR_ARGB, 0xFF, 0x66, 0x9D, 0xF6,
+-MOVE_TO, 6.8, 15,
+-LINE_TO, 1.61, 6.01,
+-CUBIC_TO, 0.56, 7.83, 0, 9.9, 0, 12.01,
+-CUBIC_TO, 0, 14.11, 0.56, 16.18, 1.61, 18.01,
+-CUBIC_TO, 2.66, 19.83, 4.18, 21.34, 6.01, 22.39,
+-CUBIC_TO, 7.83, 23.44, 9.9, 23.99, 12.01, 23.99,
+-LINE_TO, 17.2, 15,
+-V_LINE_TO, 14.99,
+-CUBIC_TO, 16.67, 15.9, 15.92, 16.66, 15, 17.19,
+-CUBIC_TO, 14.09, 17.72, 13.06, 18, 12, 18,
+-CUBIC_TO, 10.95, 18, 9.91, 17.73, 9, 17.2,
+-CUBIC_TO, 8.09, 16.67, 7.33, 15.91, 6.8, 15,
+-V_LINE_TO, 15,
+-CLOSE,
+-NEW_PATH,
+-FILL_RULE_NONZERO,
+-// Central color
+-PATH_COLOR_ARGB, 0xFF, 0x1A, 0x73, 0xE8,
+-MOVE_TO, 12, 16.75,
+-CUBIC_TO, 14.62, 16.75, 16.75, 14.62, 16.75, 12,
+-CUBIC_TO, 16.75, 9.38, 14.62, 7.25, 12, 7.25,
+-CUBIC_TO, 9.38, 7.25, 7.25, 9.38, 7.25, 12,
+-CUBIC_TO, 7.25, 14.62, 9.38, 16.75, 12, 16.75,
+-CLOSE,
+-NEW_PATH,
+-FILL_RULE_NONZERO,
+-// Upper color
+-PATH_COLOR_ARGB, 0xFF, 0x19, 0x67, 0xD2,
+-MOVE_TO, 12, 6,
+-H_LINE_TO, 22.38,
+-CUBIC_TO, 21.33, 4.18, 19.82, 2.66, 17.99, 1.61,
+-CUBIC_TO, 16.17, 0.55, 14.1, 0, 11.99, 0,
+-CUBIC_TO, 9.89, 0, 7.82, 0.56, 6, 1.61,
+-CUBIC_TO, 4.17, 2.67, 2.66, 4.18, 1.61, 6.01,
+-LINE_TO, 6.8, 15,
+-LINE_TO, 6.81, 15,
+-CUBIC_TO, 6.28, 14.09, 6, 13.06, 6, 12,
+-CUBIC_TO, 6, 10.95, 6.27, 9.91, 6.8, 9,
+-CUBIC_TO, 7.33, 8.09, 8.08, 7.33, 9, 6.8,
+-CUBIC_TO, 9.91, 6.28, 10.95, 6, 12, 6,
+-V_LINE_TO, 6,
+-CLOSE,
+-NEW_PATH
++STROKE, 2.4,
++MOVE_TO, 6.5, 19.5,
++LINE_TO, 12, 5,
++LINE_TO, 17.5, 19.5,
++NEW_PATH,
++STROKE, 1.6,
++MOVE_TO, 2.6, 16.6,
++CUBIC_TO, 4.6, 18.6, 11, 17.8, 16.6, 15.6,
++CUBIC_TO, 20.8, 13.9, 22.8, 11.6, 21.4, 10.2
+diff --git a/third_party/search_engines_data/resources/definitions/prepopulated_engines.json b/third_party/search_engines_data/resources/definitions/prepopulated_engines.json
+index 7bb4f32..61e5fb4 100644
+--- a/third_party/search_engines_data/resources/definitions/prepopulated_engines.json
++++ b/third_party/search_engines_data/resources/definitions/prepopulated_engines.json
+@@ -28,7 +28,7 @@
+     // existing data should get a new version. Otherwise, existing data may
+     // continue to be used and updates made here will not always appear.
+     // Also then run tools/search_engine_choice/generate_search_engine_icons.py.
+-    "kCurrentDataVersion": 216
++    "kCurrentDataVersion": 217
+   },
+ 
+   // The following engines are included in country lists and are added to the
+@@ -173,15 +173,15 @@
+     },
+ 
+     "google": {
+-      "name": "No Search",
+-      "keyword": "nosearch",
+-      "favicon_url": "about:blank",
+-      "search_url": "http://{searchTerms}",
+-      "new_tab_url": "about:blank",
+-      "type": "SEARCH_ENGINE_GOOGLE",
++      // Ami: plain Google search. The type is OTHER so that nothing else in
++      // the browser that talks to Google is switched on by it.
++      "name": "Google",
++      "keyword": "google.com",
++      "favicon_url": "https://www.google.com/favicon.ico",
++      "search_url": "https://www.google.com/search?q={searchTerms}",
++      "type": "SEARCH_ENGINE_OTHER",
+       "preconnect_to_search_url" : "ALLOWED",
+       "prefetch_likely_navigations" : "ALLOWED",
+-      "send_x_geo_header": true,
+       "id": 1
+     },
+ 
+diff --git a/ui/webui/resources/cr_elements/cr_button/cr_button.css b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+index fac0230..b9f5d56 100644
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+@@ -40,7 +40,7 @@
+   user-select: none;
+   -webkit-tap-highlight-color: transparent;
+   border: var(--cr-button-border, 1px solid var(--cr-button-border-color));
+-  border-radius: 100px;
++  border-radius: 9px;
+   background: var(--cr-button-background-color);
+   color: var(--cr-button-text-color);
+   font-weight: 500;
+diff --git a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+index 1c14b68..b404b1c 100644
+--- a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+@@ -12,8 +12,8 @@
+   /* cr-nav-menu-item CSS inputs */
+   --cr-nav-menu-item-color: var(--google-grey-900);
+   --cr-nav-menu-item-color-selected: var(--google-blue-700);
+-  --cr-nav-menu-item-background-color-hover: var(--google-grey-200);
+-  --cr-nav-menu-item-background-color-selected: var(--google-blue-50);
++  --cr-nav-menu-item-background-color-hover: var(--ami-quiet);
++  --cr-nav-menu-item-background-color-selected: color-mix(in srgb, var(--ami-accent) 12%, transparent);
+   --cr-nav-menu-item-icon-color: var(--google-grey-700);
+   --cr-nav-menu-item-icon-color-hover: var(--google-grey-700);
+   --cr-nav-menu-item-icon-color-selected: var(--google-blue-600);
+@@ -25,21 +25,21 @@
+   /* Sizes icons for cr-icons. */
+   --cr-icon-ripple-size: 20px;
+   align-items: center;
+-  border-end-end-radius: 100px;
+-  border-start-end-radius: 100px;
++  border-radius: 9px;
+   box-sizing: border-box;
+   color: var(--cr-nav-menu-item-color);
+   display: flex;
+   font-size: 14px;
+   font-weight: 500;
+   line-height: 14px;
+-  margin-inline-end: 2px;
+-  margin-inline-start: 1px;
+-  min-height: 40px;
++  margin-block: 1px;
++  margin-inline-end: 8px;
++  margin-inline-start: 12px;
++  min-height: 38px;
+   overflow: hidden;
+   padding-block-end: 10px;
+   padding-block-start: 10px;
+-  padding-inline-start: 23px;
++  padding-inline-start: 12px;
+   padding-inline-end: 16px;
+   position: relative;
+   text-decoration: none;
+@@ -87,15 +87,15 @@
+ 
+ @media (prefers-color-scheme: dark) {
+   .cr-nav-menu-item {
+-    --cr-nav-menu-item-color: white;
+-    --cr-nav-menu-item-color-selected: var(--google-grey-900);
++    --cr-nav-menu-item-color: rgb(166, 169, 179);
++    --cr-nav-menu-item-color-selected: var(--ami-accent);
+ 
+-    --cr-nav-menu-item-background-color-hover: var(--google-grey-800);
+-    --cr-nav-menu-item-background-color-selected: var(--google-blue-300);
++    --cr-nav-menu-item-background-color-hover: var(--ami-quiet);
++    --cr-nav-menu-item-background-color-selected: color-mix(in srgb, var(--ami-accent) 14%, transparent);
+ 
+     --cr-nav-menu-item-icon-color: var(--google-grey-500);
+     --cr-nav-menu-item-icon-color-hover: white;
+-    --cr-nav-menu-item-icon-color-selected: black;
++    --cr-nav-menu-item-icon-color-selected: var(--ami-accent);
+   }
+ }
+ 
+diff --git a/ui/webui/resources/cr_elements/cr_shared_vars.css b/ui/webui/resources/cr_elements/cr_shared_vars.css
+index f478cec..8df676b 100644
+--- a/ui/webui/resources/cr_elements/cr_shared_vars.css
++++ b/ui/webui/resources/cr_elements/cr_shared_vars.css
+@@ -377,3 +377,38 @@ html[webui-refresh-2026] {
+     --cr-animations-disabled: 1;
+   }
+ }
++
++/* stylelint-disable no-duplicate-selectors */
++/* Ami: one look for every page of the browser. The accent is the colour of the
++ * space, the rest are the colours of the side panel. */
++html {
++  --ami-accent: var(--color-sys-primary, rgb(0, 104, 116));
++  --ami-line: rgba(0, 0, 0, .10);
++  --ami-quiet: rgba(0, 0, 0, .05);
++  --google-blue-500: var(--ami-accent);
++  --google-blue-600: var(--ami-accent);
++  --google-blue-700: var(--ami-accent);
++  --cr-fallback-color-primary: rgb(0, 104, 116);
++  --cr-card-background-color: white;
++  --cr-card-border-radius: 12px;
++  --cr-card-shadow: 0 0 0 1px var(--ami-line);
++  --cr-dialog-border-radius: 16px;
++  --cr-menu-border-radius: 12px;
++  --cr-separator-color: var(--ami-line);
++}
++
++@media (prefers-color-scheme: dark) {
++  html {
++    --ami-accent: var(--color-sys-primary, rgb(130, 211, 224));
++    --ami-line: rgba(255, 255, 255, .09);
++    --ami-quiet: rgba(255, 255, 255, .07);
++    --google-blue-200: var(--ami-accent);
++    --google-blue-300: var(--ami-accent);
++    --cr-fallback-color-primary: rgb(130, 211, 224);
++    --cr-fallback-color-on-primary: rgb(0, 54, 61);
++    --cr-card-background-color: rgb(24, 25, 29);
++    --cr-dialog-background-color: rgb(30, 31, 36);
++    --cr-menu-background-color: rgb(30, 31, 36);
++    --cr-separator-color: var(--ami-line);
++  }
++}
+diff --git a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+index 076db3e..5ee90e0 100644
+--- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+@@ -171,14 +171,14 @@ input[type='search']::-webkit-search-cancel-button {
+   overflow: hidden;
+   padding: 0 6px;
+   position: relative;
+-  width: var(--cr-toolbar-field-width, 680px);
+-  --cr-toolbar-search-field-border-radius: 100px;
++  width: var(--cr-toolbar-field-width, 480px);
++  --cr-toolbar-search-field-border-radius: 11px;
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   :host(:not([narrow])) {
+     background:
+-        var(--cr-toolbar-search-field-background, rgba(0, 0, 0, 0.22));
++        var(--cr-toolbar-search-field-background, transparent);
+   }
+ }
+ 
+@@ -188,9 +188,7 @@ input[type='search']::-webkit-search-cancel-button {
+ }
+ 
+ :host(:not([narrow])) #background {
+-  background: var(--cr-toolbar-search-field-background,
+-      var(--color-toolbar-search-field-background,
+-      var(--cr-fallback-color-base-container)));
++  background: var(--cr-toolbar-search-field-background, var(--ami-quiet));
+   border-radius: inherit;
+   display: block;
+   inset: 0;
+@@ -209,7 +207,7 @@ input[type='search']::-webkit-search-cancel-button {
+ 
+ :host([search-focused_]:not([narrow])) {
+   outline: 2px solid var(--cr-focus-outline-color);
+-  outline-offset: 2px;
++  outline-offset: -2px;
+ }
+ 
+ :host(:not([narrow])) #stateBackground {
+diff --git a/ui/webui/resources/cr_elements/icons.html.ts b/ui/webui/resources/cr_elements/icons.html.ts
+index 6b0293c..2241569 100644
+--- a/ui/webui/resources/cr_elements/icons.html.ts
++++ b/ui/webui/resources/cr_elements/icons.html.ts
+@@ -91,9 +91,7 @@ if (document.documentElement.hasAttribute('webui-rounded-icons')) {
+       <g id="chevron-right">
+         <path d="m13.05 12-4.1-4.102a.87.87 0 0 1-.274-.636.87.87 0 0 1 .273-.637.879.879 0 0 1 1.277 0l4.75 4.75a.84.84 0 0 1 .188.29c.04.105.063.218.063.335 0 .117-.024.23-.063.336a.84.84 0 0 1-.187.289l-4.75 4.75a.822.822 0 0 1-.625.262.902.902 0 0 1-.625-.285.883.883 0 0 1-.278-.641.88.88 0 0 1 .278-.637Zm0 0"></path>
+       </g>
+-      <g id="chrome-product">
+-        <path d="M9.45 14.574c.698.7 1.55 1.051 2.55 1.051 1 0 1.852-.352 2.55-1.05.7-.7 1.052-1.552 1.052-2.552s-.352-1.847-1.051-2.546C13.85 8.773 13 8.426 12 8.426c-1 0-1.852.347-2.55 1.05-.7.7-1.052 1.547-1.052 2.547 0 1 .352 1.852 1.051 2.551ZM12 17.426c.184 0 .371-.004.563-.012.19-.012.378-.039.562-.09l-2.45 4.2c-2.402-.266-4.378-1.31-5.937-3.126-1.558-1.816-2.34-3.941-2.34-6.375 0-.714.082-1.418.239-2.109.16-.691.398-1.371.715-2.039l4 6.852A4.988 4.988 0 0 0 9.3 16.71a5.346 5.346 0 0 0 2.699.715Zm0-10.801a5.114 5.114 0 0 0-3.164 1.05 5.499 5.499 0 0 0-1.938 2.7L4.45 6.125a8.93 8.93 0 0 1 3.313-2.738A9.61 9.61 0 0 1 12 2.426c1.582 0 3.074.375 4.477 1.125a9.739 9.739 0 0 1 3.449 3.074Zm8.898 1.8c.25.583.43 1.177.54 1.774.109.602.164 1.211.164 1.824 0 2.586-.836 4.754-2.5 6.516-1.668 1.758-3.793 2.777-6.375 3.063l3.921-6.875c.235-.418.418-.852.551-1.301a5.058 5.058 0 0 0-.176-3.324A5.943 5.943 0 0 0 16 8.426Zm0 0"></path>
+-      </g>
++      <g id="chrome-product" viewBox="0 0 24 24"><path d="M10.6 4h2.8L20 20h-3l-1.5-4h-7L7 20H4L10.6 4Zm-1 9.4h4.8L12 7.2Z"></path></g>
+       <g id="close">
+         <path d="m12 13.273-4.102 4.102a.816.816 0 0 1-.625.262.91.91 0 0 1-.625-.285.879.879 0 0 1 0-1.278L10.727 12 6.625 7.898a.83.83 0 0 1-.262-.636.914.914 0 0 1 .285-.637.879.879 0 0 1 1.278 0L12 10.727l4.102-4.102a.87.87 0 0 1 .636-.273.87.87 0 0 1 .637.273.87.87 0 0 1 .273.637.87.87 0 0 1-.273.636L13.273 12l4.102 4.102c.184.183.273.39.273.625 0 .23-.09.441-.273.625a.87.87 0 0 1-.637.273.87.87 0 0 1-.636-.273Zm0 0"></path>
+       </g>
+@@ -309,10 +307,7 @@ if (document.documentElement.hasAttribute('webui-rounded-icons')) {
+       <g id="chevron-right">
+         <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path>
+       </g>
+-      <g id="chrome-product" viewBox="0 -960 960 960">
+-        <path d="M336-479q0 60 42 102t102 42q60 0 102-42t42-102q0-60-42-102t-102-42q-60 0-102 42t-42 102Zm144 216q11 0 22.5-.5T525-267L427-99q-144-16-237.5-125T96-479q0-43 9.5-84.5T134-645l160 274q28 51 78 79.5T480-263Zm0-432q-71 0-126.5 42T276-545l-98-170q53-71 132.5-109.5T480-863q95 0 179 45t138 123H480Zm356 72q15 35 21.5 71t6.5 73q0 155-100 260.5T509-96l157-275q14-25 22-52t8-56q0-40-15-77t-41-67h196Z">
+-        </path>
+-      </g>
++      <g id="chrome-product" viewBox="0 0 24 24"><path d="M10.6 4h2.8L20 20h-3l-1.5-4h-7L7 20H4L10.6 4Zm-1 9.4h4.8L12 7.2Z"></path></g>
+       <g id="close">
+         <path
+           d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z">
+diff --git a/ui/webui/resources/css/md_colors.css b/ui/webui/resources/css/md_colors.css
+index 14de642..8f29dad 100644
+--- a/ui/webui/resources/css/md_colors.css
++++ b/ui/webui/resources/css/md_colors.css
+@@ -5,7 +5,7 @@
+ html {
+   /* This is a custom, Chrome-specific color that does not have a --paper or
+    * --google equivalent. */
+-  --md-background-color: rgb(248, 249, 250);
++  --md-background-color: rgb(250, 250, 251);
+   --md-loading-message-color: #6e6e6e;
+   --md-toolbar-height: 56px;
+   --md-toolbar-border: 1px solid #e0e0e0;
+@@ -13,7 +13,7 @@ html {
+ 
+ @media (prefers-color-scheme: dark) {
+   html {
+-    --md-background-color: rgb(32, 33, 36);  /* --google-grey-900 */
++    --md-background-color: rgb(17, 18, 20);
+     --md-loading-message-color: #9AA0A6;  /* --google-grey-500 */
+     /* --cr-separator-line */
+     --md-toolbar-border: 1px solid rgba(255, 255, 255, .1);
