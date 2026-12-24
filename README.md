@@ -12,7 +12,6 @@ Mac-д зориулсан, орон зай бүр өөрийн таб, нэвт�
 - **Google бүртгэл.** Орон зай бүрт өөр бүртгэлээр нэвтэрч болно. Нэвтэрмэгц нэр, зураг нь орон зай дээр гарна.
 - **Зүүн талын таб.** Хаягийн мөр, таб, орон зай бүгд нэг талд байна.
 - **Хуудсаа дагах өнгө.** Цонхны өнгө нээсэн хуудастай ижил болно.
-- **Chrome-ын өргөтгөл.** Chrome Web Store-оос суулгана.
 - **Монгол цэс.** Гол цэс, тохиргоо монгол хэлтэй. Гүн тохиргооны зарим тайлбар англи хэвээр.
 
 ## Суулгах
@@ -26,6 +25,7 @@ Mac-д зориулсан, орон зай бүр өөрийн таб, нэвт�
 - Шинэчлэл автоматаар ирэхгүй. Шинэ хувилбарыг эндээс өөрөө татна.
 - Netflix зэрэг хамгаалалттай видео тоглохгүй.
 - Windows хувилбар хараахан байхгүй.
+- Chrome Web Store-оос өргөтгөл суулгахыг хараахан шалгаагүй.
 - Google-д нэвтэрсэн үед браузер нэр, зургийг тань Google-ээс асууна. Энэ мэдээлэл зөвхөн таны компьютерт хадгалагдана.
 
 ## Эх кодоос бүтээх
@@ -50,12 +50,11 @@ A web browser for the Mac in which every space has its own tabs and sign-ins. Bu
 - **Google accounts.** Sign in with a different account in every space. Its name and picture appear on the space.
 - **Tabs on the side**, with the address bar and the spaces in the same place.
 - **Colours that follow the page.**
-- **Chrome extensions** from the Chrome Web Store.
 - The main menus and settings are in Mongolian; some deeper settings are still in English.
 
 Download the `.dmg` from the [latest release](https://github.com/eRRoRiZmUz/ami-browser/releases/latest). It needs a Mac with Apple silicon and macOS 13 or later. Apple has not notarized the app, so the first time go to System Settings, Privacy & Security and click Open Anyway.
 
-There are no automatic updates, no Windows version yet, and protected video such as Netflix does not play. When you are signed in to Google, the browser asks Google for your name and picture and keeps them on your computer only.
+There are no automatic updates, no Windows version yet, and protected video such as Netflix does not play. Installing extensions from the Chrome Web Store has not been tested. When you are signed in to Google, the browser asks Google for your name and picture and keeps them on your computer only.
 
 To build it, use the commands above. You need Xcode, about 100 GB of free space and several hours. Ami's changes are in `ami/`.
 
